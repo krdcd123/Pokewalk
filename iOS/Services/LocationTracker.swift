@@ -104,7 +104,24 @@ final class TrackStore: ObservableObject {
     func load(_ key: String) -> [[TrackPoint]] {
         guard let data = try? Data(contentsOf: file(key)),
               let segs = try? JSONDecoder().decode([[TrackPoint]].self, from: data) else { return [] }
-        return Self.withoutJitter(segs)
+        return Self.withTransitHops(Self.withoutJitter(segs))
+    }
+
+    /// Fills in underground hops in days already recorded (e.g. a Tube ride from before this was added):
+    /// a line ends, and the next starts too far away, too soon after, to have been walked.
+    static func withTransitHops(_ segs: [[TrackPoint]]) -> [[TrackPoint]] {
+        var out: [[TrackPoint]] = []
+        for seg in segs {
+            if let a = out.last?.last, let b = seg.first, !(a.isDrive && b.isDrive) {
+                let gap = b.t - a.t, jump = a.location.distance(from: b.location)
+                if gap >= 120, jump >= 800, jump / gap >= 2.8, jump / gap <= 70 {
+                    out.append([TrackPoint(lat: a.lat, lon: a.lon, t: a.t, drive: true),
+                                TrackPoint(lat: b.lat, lon: b.lon, t: b.t, drive: true)])
+                }
+            }
+            out.append(seg)
+        }
+        return out
     }
 
     /// A "drive" that never got more than 300 m from where it started is GPS wandering while you sat still
