@@ -223,8 +223,11 @@ final class PlaceLog: ObservableObject {
 
     /// Older places (named before the smarter guessing) get a second look when you open their day,
     /// so they get the better name and "Where was this?" choices. Your own names are never touched.
+    private var refinedDays: Set<String> = []
     func refineNames(on day: Date) {
-        for st in stays(on: day) where st.options == nil && st.userNamed != true && st.left != nil {
+        // once per day per app launch (photos you've taken since can change the answer)
+        guard refinedDays.insert(TrackStore.key(for: day)).inserted else { return }
+        for st in stays(on: day) where st.userNamed != true && st.left != nil {
             name(st, force: true, keepUnknownName: true)
         }
     }

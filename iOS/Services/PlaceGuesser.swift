@@ -1,6 +1,8 @@
 import Foundation
 import CoreLocation
 import MapKit
+import Photos
+import Vision
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
@@ -45,13 +47,18 @@ enum PlaceGuesser {
         // 1. You named it before
         if let known = PlaceMemory.name(near: stay.location) { return Guess(name: known, options: []) }
 
-        // 2. Notable places around where you were
-        let req = MKLocalPointsOfInterestRequest(center: stay.coordinate, radius: 90)
+        // 2. Photos you took while there: where they were taken (GPS at the moment of the shot is usually the
+        //    best position there is) and what's in them (Apple's on-device image recognition: food, coffee, clothes…)
+        let clues = await PhotoClues.read(stay)
+        let centre = clues.centre ?? stay.location
+
+        // 3. Notable places around where you were
+        let req = MKLocalPointsOfInterestRequest(center: centre.coordinate, radius: 90)
         req.pointOfInterestFilter = MKPointOfInterestFilter(including: notable)
         guard let resp = try? await MKLocalSearch(request: req).start() else { return nil }
         var cands: [Candidate] = resp.mapItems.compactMap { item in
             guard let name = item.name, let l = item.placemark.location else { return nil }
-            let d = l.distance(from: stay.location)
+            let d = l.distance(from: centre)
             guard d <= 90 else { return nil }
             return Candidate(name: name, category: item.pointOfInterestCategory, distance: d, score: 0)
         }
@@ -61,14 +68,15 @@ enum PlaceGuesser {
         let minutes = stay.duration() / 60
         let hour = Calendar.current.component(.hour, from: stay.arrived)
         for i in cands.indices {
-            cands[i].score = exp(-cands[i].distance / 30) * fit(cands[i].category, minutes: minutes, hour: hour)
+            cands[i].score = exp(-cands[i].distance / (clues.centre != nil ? 20 : 30))
+                * fit(cands[i].category, minutes: minutes, hour: hour) * clues.boost(cands[i].category)
         }
         cands.sort { $0.score > $1.score }
         let top = Array(cands.prefix(6))
         var best = top[0].name
 
         // 4. Apple's on-device model, when this iPhone has it, makes the final call between the front-runners
-        if top.count > 1, let ai = await askModel(top, minutes: minutes, arrived: stay.arrived) { best = ai }
+        if top.count > 1, let ai = await askModel(top, minutes: minutes, arrived: stay.arrived, photos: clues) { best = ai }
 
         var seen = Set([best])
         let options = [best] + top.map(\.name).filter { seen.insert($0).inserted }
@@ -95,7 +103,7 @@ enum PlaceGuesser {
         }
     }
 
-    private static func askModel(_ top: [Candidate], minutes: Double, arrived: Date) async -> String? {
+    private static func askModel(_ top: [Candidate], minutes: Double, arrived: Date, photos: PhotoClues) async -> String? {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
             guard case .available = SystemLanguageModel.default.availability else { return nil }
@@ -107,6 +115,8 @@ enum PlaceGuesser {
             Someone's phone stayed in one spot from \(f.string(from: arrived)) for \(Int(minutes)) minutes.
             Places within GPS range (distances are from the middle of where the phone was; GPS indoors can be 20–50 m out):
             \(list)
+            \(photos.labels.isEmpty ? "" : "Photos they took there show: \(photos.labels.prefix(8).joined(separator: ", ")).\n")\
+            \(photos.centre != nil ? "Distances are measured from where those photos were taken.\n" : "")\
             Which one were they most likely in? Think about the kind of place, the time of day and how long they stayed \
             (e.g. a long evening stay is likely a meal at a restaurant, not a shop). Reply with only the exact name from the list.
             """
@@ -120,3 +130,79 @@ enum PlaceGuesser {
         return nil
     }
 }
+
+/// What the photos taken during a stay say about it. Read on the phone; nothing is uploaded.
+struct PhotoClues {
+    var centre: CLLocation?
+    var labels: [String] = []
+
+    /// How much the photos make a kind of place more likely.
+    func boost(_ c: MKPointOfInterestCategory?) -> Double {
+        guard !labels.isEmpty, let c else { return 1 }
+        func has(_ words: [String]) -> Bool { labels.contains { l in words.contains { l.contains($0) } } }
+        let food = has(["food", "dish", "meal", "noodle", "soup", "pasta", "pizza", "burger", "sushi", "rice", "meat",
+                        "salad", "sandwich", "dumpling", "hotpot", "curry", "steak", "dessert", "plate", "bowl", "chopsticks"])
+        let coffee = has(["coffee", "latte", "cappuccino", "espresso", "cup", "cake", "pastry", "croissant", "tea"])
+        let drinks = has(["beer", "wine", "cocktail", "liquor", "bar", "glass"])
+        let shopping = has(["clothing", "shoe", "shop", "store", "mall", "shelf", "retail", "fashion"])
+        let nature = has(["tree", "grass", "flower", "park", "garden", "lake", "plant"])
+        let culture = has(["art", "painting", "sculpture", "museum", "exhibit", "statue"])
+        let show = has(["stage", "concert", "theater", "screen", "cinema", "performance"])
+        let station = has(["train", "railway", "subway", "station", "platform"])
+        switch c {
+        case .restaurant: return food ? 3 : coffee ? 1.2 : 1
+        case .cafe, .bakery: return coffee ? 3 : food ? 1.4 : 1
+        case .nightlife, .brewery, .winery: return drinks ? 3 : 1
+        case .store, .foodMarket: return shopping ? 3 : food ? 0.5 : 1
+        case .park, .nationalPark: return nature ? 3 : 1
+        case .museum: return culture ? 3 : 1
+        case .theater, .movieTheater, .stadium: return show ? 3 : 1
+        case .publicTransport: return station ? 3 : food ? 0.4 : 1
+        default: return food || coffee ? 0.6 : 1
+        }
+    }
+
+    static func read(_ stay: Stay) async -> PhotoClues {
+        let assets: [PHAsset] = await MainActor.run {
+            JournalPhotos.shared.assets(from: stay.arrived, to: stay.left ?? .now).filter { $0.mediaType == .image }
+        }
+        guard !assets.isEmpty else { return PhotoClues() }
+        var clues = PhotoClues()
+        // where they were taken (only ones close to the stay — not a zoomed-in photo of somewhere far)
+        let spots = assets.compactMap(\.location).filter { $0.horizontalAccuracy > 0 && $0.horizontalAccuracy <= 65 && $0.distance(from: stay.location) <= 200 }
+        if !spots.isEmpty {
+            var lat = 0.0, lon = 0.0, w = 0.0
+            for s in spots { let k = 1 / max(5, s.horizontalAccuracy); lat += s.coordinate.latitude * k; lon += s.coordinate.longitude * k; w += k }
+            clues.centre = CLLocation(latitude: lat / w, longitude: lon / w)
+        }
+        // what's in them (up to 4 photos, small copies, recognised on the phone)
+        var seen: [String: Float] = [:]
+        for a in assets.prefix(4) {
+            guard let cg = await thumbnail(a) else { continue }
+            let req = VNClassifyImageRequest()
+            try? VNImageRequestHandler(cgImage: cg).perform([req])
+            for o in (req.results ?? []) where o.confidence > 0.3 {
+                seen[o.identifier] = max(seen[o.identifier] ?? 0, o.confidence)
+            }
+        }
+        clues.labels = seen.sorted { $0.value > $1.value }.map { $0.key.replacingOccurrences(of: "_", with: " ") }
+        return clues
+    }
+
+    private static func thumbnail(_ a: PHAsset) async -> CGImage? {
+        await withCheckedContinuation { c in
+            let o = PHImageRequestOptions()
+            o.deliveryMode = .fastFormat
+            o.isNetworkAccessAllowed = false
+            o.isSynchronous = false
+            o.resizeMode = .fast
+            var done = false
+            PHImageManager.default().requestImage(for: a, targetSize: CGSize(width: 360, height: 360), contentMode: .aspectFit, options: o) { img, info in
+                guard !done else { return }
+                done = true
+                c.resume(returning: img?.cgImage)
+            }
+        }
+    }
+}
+

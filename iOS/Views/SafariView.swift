@@ -572,7 +572,10 @@ struct SafariView: View {
             try? await Task.sleep(for: .milliseconds(220))
             withAnimation(.easeOut(duration: 0.15)) { ballVisible = false }
             ballOpen = false
-            await type(safari.log.last ?? "Oh no! It broke free!", hold: 0.6)
+            // when it then flees, the log's last line is the "fled!" line — show the break-free line here and
+            // let endFled say "fled!" once (it used to say it twice)
+            let line = result.fled ? safari.log.dropLast().last : safari.log.last
+            await type(line ?? "Oh no! It broke free!", hold: 0.6)
             if result.fled { endFled(); return }
             pickAvailableBall()
             message = store.state.totalBalls == 0 && !test ? "Out of balls! Walk to earn more." : "What will \(trainerName) do?"
@@ -621,8 +624,9 @@ struct SafariView: View {
         guard store.consume(key) else { return }
         SoundKit.shared.play(.useItem)
         withAnimation { safari.giveBerry(Dex.itemName(key)) }
-        message = safari.log.last ?? "\(trainerName) threw a \(Dex.itemName(key))!"
-        if safari.phase == .fled { endFled() }
+        let fled = safari.phase == .fled
+        message = (fled ? safari.log.dropLast().last : safari.log.last) ?? "\(trainerName) threw a \(Dex.itemName(key))!"
+        if fled { endFled() }
     }
 
     private func pickAvailableBall() {
