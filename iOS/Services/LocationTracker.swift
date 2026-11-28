@@ -146,6 +146,17 @@ final class TrackStore: ObservableObject {
             let jump = loc.distance(from: last.location)
             // not moved enough — and a move smaller than the fix's own error margin is just noise
             if jump < (drive ? 25 : max(8, loc.horizontalAccuracy * 0.8)) { return }
+            // Underground (the Tube) or anywhere GPS can't reach: you vanish at one station and reappear far away
+            // a while later. Too far, too fast to have walked it — draw that hop as a journey (red) between the two.
+            let avg = jump / gap
+            if gap >= 120, jump >= 800, avg >= 2.8, avg <= 70, !(last.isDrive && drive) {
+                today.append([TrackPoint(lat: last.lat, lon: last.lon, t: last.t, drive: true),
+                              TrackPoint(lat: p.lat, lon: p.lon, t: p.t, drive: true)])
+                today.append([p])
+                dirty = true
+                flush()
+                return
+            }
             // A new line when you switch between walking and driving, after a long gap, or a GPS jump
             // (a train going through a tunnel or a dead spot keeps one line: only an impossible speed breaks it)
             let newSegment = last.isDrive != drive

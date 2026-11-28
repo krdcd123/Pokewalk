@@ -6,6 +6,9 @@ enum WhatsNew {
     struct Note { let build: Int; let items: [String] }
 
     static let notes: [Note] = [
+        Note(build: 211, items: [
+            "Tube and underground journeys now show on the map: when you go underground and come up somewhere else, the trip is drawn as a red line between the two stations (it never counts as walking).",
+        ]),
         Note(build: 210, items: [
             "Smarter places: PokéWalk uses where you were for most of the stay (not the doorway), how long you stayed and the time of day — a long evening stop picks the restaurant, not the shop next door. On iPhones with Apple Intelligence, Apple's on-device AI makes the final call.",
             "Wrong place? Press and hold it in the Journal › \"Where was this?\" to pick the right one — it remembers for next time.",
