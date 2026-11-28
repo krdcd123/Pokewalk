@@ -8,6 +8,47 @@ final class PlaceService {
     static let shared = PlaceService()
 
     private var habitatCache: (CLLocation, Date, Set<Habitat>)?
+    private var typesCache: (CLLocation, Date, Set<PokeType>)?
+
+    /// Types the places right around you suit (a park: Grass and Bug; a station: Electric and Steel…).
+    /// Wild Pokémon of these types are a little more likely — a nudge, it's still mostly random.
+    func localTypes(near loc: CLLocation?) async -> Set<PokeType> {
+        guard let loc else { return [] }
+        if let c = typesCache, c.0.distance(from: loc) < 150, Date().timeIntervalSince(c.1) < 600 { return c.2 }
+        var out: Set<PokeType> = []
+        let request = MKLocalPointsOfInterestRequest(center: loc.coordinate, radius: 150)
+        request.pointOfInterestFilter = MKPointOfInterestFilter(including: [
+            .park, .nationalPark, .campground, .beach, .marina, .zoo, .aquarium, .museum, .university, .library,
+            .stadium, .fitnessCenter, .airport, .publicTransport, .store, .restaurant, .cafe, .bakery, .nightlife,
+            .hospital, .pharmacy, .gasStation, .evCharger, .theater, .movieTheater, .amusementPark,
+        ])
+        if let response = try? await MKLocalSearch(request: request).start() {
+            // the closest few places only
+            let near = response.mapItems
+                .sorted { ($0.placemark.location?.distance(from: loc) ?? 999) < ($1.placemark.location?.distance(from: loc) ?? 999) }
+                .prefix(4)
+            for item in near {
+                switch item.pointOfInterestCategory {
+                case .park?, .nationalPark?, .campground?: out.formUnion([.grass, .bug, .normal])
+                case .beach?, .marina?, .aquarium?: out.formUnion([.water])
+                case .zoo?: out.formUnion([.normal, .grass])
+                case .museum?: out.formUnion([.rock, .psychic, .ghost])
+                case .university?, .library?: out.formUnion([.psychic])
+                case .stadium?, .fitnessCenter?: out.formUnion([.fighting])
+                case .airport?: out.formUnion([.flying, .steel])
+                case .publicTransport?, .evCharger?: out.formUnion([.electric, .steel])
+                case .gasStation?: out.formUnion([.fire, .poison])
+                case .restaurant?, .cafe?, .bakery?: out.formUnion([.normal, .fire])
+                case .nightlife?, .theater?, .movieTheater?: out.formUnion([.dark, .ghost])
+                case .hospital?, .pharmacy?: out.formUnion([.fairy, .psychic])
+                case .store?, .amusementPark?: out.formUnion([.normal, .electric])
+                default: break
+                }
+            }
+        }
+        typesCache = (loc, .now, out)
+        return out
+    }
     private var nameCache: [String: String] = [:]
     private let geocoder = CLGeocoder()
 

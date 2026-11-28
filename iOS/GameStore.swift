@@ -426,6 +426,7 @@ final class GameStore: ObservableObject {
         let loc = tracker.currentLocation()
         var context = EncounterContext(habitats: await PlaceService.shared.habitats(near: loc),
                                        isNight: TimeOfDay.at(.now) == .night)
+        context.localTypes = await PlaceService.shared.localTypes(near: loc)
         if let loc {
             context.location = MetLocation(latitude: loc.coordinate.latitude, longitude: loc.coordinate.longitude,
                                            placeName: await PlaceService.shared.placeName(for: loc))
@@ -778,6 +779,7 @@ final class GameStore: ObservableObject {
         let loc = tracker.currentLocation()
         var context = EncounterContext(habitats: await PlaceService.shared.habitats(near: loc),
                                        isNight: TimeOfDay.at(.now) == .night)
+        context.localTypes = await PlaceService.shared.localTypes(near: loc)
         if let loc {
             context.location = MetLocation(latitude: loc.coordinate.latitude, longitude: loc.coordinate.longitude,
                                            placeName: await PlaceService.shared.placeName(for: loc))
@@ -1224,6 +1226,7 @@ final class GameStore: ObservableObject {
         let loc = tracker.currentLocation()
         var context = EncounterContext(habitats: await PlaceService.shared.habitats(near: loc),
                                        isNight: TimeOfDay.at(.now) == .night)
+        context.localTypes = await PlaceService.shared.localTypes(near: loc)
         if let loc {
             context.location = MetLocation(latitude: loc.coordinate.latitude, longitude: loc.coordinate.longitude,
                                            placeName: await PlaceService.shared.placeName(for: loc))

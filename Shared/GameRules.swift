@@ -6,6 +6,7 @@ struct EncounterContext {
     var isNight: Bool = false
     var location: MetLocation?
     var favouredTypes: Set<PokeType> = []          // a flavoured lure's types
+    var localTypes: Set<PokeType> = []             // what the places right around you suit (a gentle nudge)
 }
 
 struct StepOutcome {
@@ -311,6 +312,7 @@ enum GameRules {
         // Weather where you are: matching types are ~5% more likely (rain → Water, sun → Fire…)
         if let weather = currentWeather, !weather.boostedTypes.isDisjoint(with: sp.types) { w *= weatherBoost }
         if !context.favouredTypes.isEmpty, !context.favouredTypes.isDisjoint(with: sp.types) { w *= Fishing.flavorBoost }
+        if !context.localTypes.isEmpty, !context.localTypes.isDisjoint(with: sp.types) { w *= 1.35 }
         return w
     }
 

@@ -6,7 +6,8 @@ enum WhatsNew {
     struct Note { let build: Int; let items: [String] }
 
     static let notes: [Note] = [
-        Note(build: 213, items: [
+        Note(build: 214, items: [
+            "Wild Pokémon lean a little towards where you are: parks bring more Grass and Bug types, stations Electric and Steel, the seaside Water, museums Rock and Ghost, gyms Fighting… it's still mostly random.",
             "Places use your photos: where a photo was taken pins down where you were, and Apple's on-device image recognition reads what's in it (a photo of food points to the restaurant, coffee to the café). Nothing leaves your phone.",
             "A fleeing Pokémon no longer says it fled twice.",
         ]),
