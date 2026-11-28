@@ -12,6 +12,8 @@ struct Stay: Codable, Identifiable, Hashable {
     var name: String?
     var options: [String]?          // other places it could have been (most likely first), for "Where was this?"
     var userNamed: Bool?            // you picked / typed the name: never change it
+    var activity: String?           // what you were most likely doing ("Eating", "Coffee", "Shopping"…)
+    var clues: String?              // what the guess was based on (photos, Apple Intelligence)
 
     var coordinate: CLLocationCoordinate2D { .init(latitude: lat, longitude: lon) }
     var location: CLLocation { CLLocation(latitude: lat, longitude: lon) }
@@ -227,8 +229,12 @@ final class PlaceLog: ObservableObject {
     func refineNames(on day: Date) {
         // once per day per app launch (photos you've taken since can change the answer)
         guard refinedDays.insert(TrackStore.key(for: day)).inserted else { return }
-        for st in stays(on: day) where st.userNamed != true && st.left != nil {
-            name(st, force: true, keepUnknownName: true)
+        let list = stays(on: day).filter { $0.userNamed != true && $0.left != nil }
+        Task {
+            for st in list {
+                name(st, force: true, keepUnknownName: true)
+                try? await Task.sleep(for: .seconds(2.5))     // Apple's place search allows ~50 lookups a minute
+            }
         }
     }
 
@@ -259,11 +265,15 @@ final class PlaceLog: ObservableObject {
                 if typed {
                     s.userNamed = true
                     s.options = guess?.options
+                    s.activity = guess?.activity
+                    s.clues = guess?.clues
                     save(s)
                     return
                 }
                 s.name = found
                 s.options = guess?.options
+                s.activity = guess?.activity
+                s.clues = guess?.clues
                 save(s)
                 if open?.id == s.id { open = s }
             }

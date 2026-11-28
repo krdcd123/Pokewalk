@@ -34,7 +34,7 @@ enum PlaceMemory {
 /// places you've named before — and, on iPhones with Apple Intelligence, Apple's on-device model weighs
 /// them up (nothing leaves your phone).
 enum PlaceGuesser {
-    struct Guess { let name: String; let options: [String] }
+    struct Guess { let name: String; let options: [String]; var activity: String? = nil; var clues: String? = nil }
     static let notable: [MKPointOfInterestCategory] = [
         .airport, .amusementPark, .aquarium, .bakery, .beach, .brewery, .cafe, .campground, .fitnessCenter,
         .foodMarket, .hospital, .hotel, .library, .marina, .movieTheater, .museum, .nationalPark, .nightlife,
@@ -45,7 +45,7 @@ enum PlaceGuesser {
 
     static func guess(_ stay: Stay) async -> Guess? {
         // 1. You named it before
-        if let known = PlaceMemory.name(near: stay.location) { return Guess(name: known, options: []) }
+        if let known = PlaceMemory.name(near: stay.location) { return Guess(name: known, options: [], activity: nil, clues: "You named it before") }
 
         // 2. Photos you took while there: where they were taken (GPS at the moment of the shot is usually the
         //    best position there is) and what's in them (Apple's on-device image recognition: food, coffee, clothes…)
@@ -76,11 +76,47 @@ enum PlaceGuesser {
         var best = top[0].name
 
         // 4. Apple's on-device model, when this iPhone has it, makes the final call between the front-runners
-        if top.count > 1, let ai = await askModel(top, minutes: minutes, arrived: stay.arrived, photos: clues) { best = ai }
+        var activity: String?
+        var usedAI = false
+        if let ai = await askModel(top, minutes: minutes, arrived: stay.arrived, photos: clues) {
+            best = ai.name; activity = ai.activity; usedAI = true
+        }
+        if activity == nil {
+            activity = doing(top.first { $0.name == best }?.category, clues: clues, minutes: minutes)
+        }
 
         var seen = Set([best])
         let options = [best] + top.map(\.name).filter { seen.insert($0).inserted }
-        return Guess(name: best, options: options)
+        var why: [String] = []
+        if clues.photoCount > 0 {
+            why.append("\(clues.photoCount) photo\(clues.photoCount == 1 ? "" : "s")" + (clues.labels.isEmpty ? "" : ": " + clues.labels.prefix(3).joined(separator: ", ")))
+        }
+        if usedAI { why.append("Apple Intelligence") }
+        return Guess(name: best, options: options, activity: activity, clues: why.isEmpty ? nil : why.joined(separator: " · "))
+    }
+
+    /// What you were probably doing, from the kind of place and your photos.
+    static func doing(_ c: MKPointOfInterestCategory?, clues: PhotoClues, minutes: Double) -> String? {
+        func has(_ w: [String]) -> Bool { clues.labels.contains { l in w.contains { l.contains($0) } } }
+        if has(["food", "dish", "meal", "noodle", "soup", "pizza", "burger", "sushi", "rice", "hotpot", "dumpling", "steak", "dessert"]) { return "Eating" }
+        if has(["coffee", "latte", "cappuccino", "espresso", "cake", "pastry"]) { return "Coffee break" }
+        if has(["beer", "wine", "cocktail"]) { return "Drinks" }
+        switch c {
+        case .restaurant?: return minutes >= 20 ? "Eating" : "Grabbing food"
+        case .cafe?, .bakery?: return "Coffee break"
+        case .nightlife?, .brewery?, .winery?: return "Drinks"
+        case .store?, .foodMarket?: return "Shopping"
+        case .park?, .nationalPark?, .beach?: return "Out and about"
+        case .museum?, .aquarium?, .zoo?: return "Sightseeing"
+        case .movieTheater?: return "At the cinema"
+        case .theater?, .stadium?: return "At a show"
+        case .publicTransport?, .airport?: return "Travelling"
+        case .hotel?: return "Staying over"
+        case .fitnessCenter?: return "Working out"
+        case .university?, .school?, .library?: return "Studying"
+        case .hospital?: return "At the hospital"
+        default: return nil
+        }
     }
 
     /// How well a kind of place fits the visit.
@@ -103,7 +139,7 @@ enum PlaceGuesser {
         }
     }
 
-    private static func askModel(_ top: [Candidate], minutes: Double, arrived: Date, photos: PhotoClues) async -> String? {
+    private static func askModel(_ top: [Candidate], minutes: Double, arrived: Date, photos: PhotoClues) async -> (name: String, activity: String?)? {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
             guard case .available = SystemLanguageModel.default.availability else { return nil }
@@ -117,13 +153,20 @@ enum PlaceGuesser {
             \(list)
             \(photos.labels.isEmpty ? "" : "Photos they took there show: \(photos.labels.prefix(8).joined(separator: ", ")).\n")\
             \(photos.centre != nil ? "Distances are measured from where those photos were taken.\n" : "")\
-            Which one were they most likely in? Think about the kind of place, the time of day and how long they stayed \
-            (e.g. a long evening stay is likely a meal at a restaurant, not a shop). Reply with only the exact name from the list.
+            Which one were they most likely in, and what were they doing? Think about the kind of place, the time of day, \
+            how long they stayed and what's in their photos (e.g. a long evening stay with photos of food is a meal at a restaurant, \
+            not the shop next door).
+            Reply in exactly this form: <exact name from the list> | <what they were doing, 1–3 words, e.g. Eating, Coffee, Shopping>
             """
             do {
-                let session = LanguageModelSession(instructions: "You pick the most likely place from a list. Answer with one exact name from the list, nothing else.")
+                let session = LanguageModelSession(instructions: "You work out where someone was from clues. Answer with one exact name from the list, a | and a short activity. Nothing else.")
                 let answer = try await session.respond(to: prompt).content.trimmingCharacters(in: .whitespacesAndNewlines)
-                return top.first { answer.localizedCaseInsensitiveContains($0.name) }?.name
+                let parts = answer.split(separator: "|", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                guard let first = parts.first,
+                      let name = top.first(where: { first.localizedCaseInsensitiveContains($0.name) })?.name
+                        ?? top.first(where: { answer.localizedCaseInsensitiveContains($0.name) })?.name else { return nil }
+                let act = parts.count > 1 && !parts[1].isEmpty && parts[1].count <= 30 ? parts[1].capitalizedFirst : nil
+                return (name, act)
             } catch { return nil }
         }
         #endif
@@ -135,6 +178,7 @@ enum PlaceGuesser {
 struct PhotoClues {
     var centre: CLLocation?
     var labels: [String] = []
+    var photoCount = 0
 
     /// How much the photos make a kind of place more likely.
     func boost(_ c: MKPointOfInterestCategory?) -> Double {
@@ -164,10 +208,14 @@ struct PhotoClues {
 
     static func read(_ stay: Stay) async -> PhotoClues {
         let assets: [PHAsset] = await MainActor.run {
-            JournalPhotos.shared.assets(from: stay.arrived, to: stay.left ?? .now).filter { $0.mediaType == .image }
+            JournalPhotos.shared.assets(from: stay.arrived.addingTimeInterval(-5 * 60), to: (stay.left ?? .now).addingTimeInterval(5 * 60))
+                .filter { $0.mediaType == .image }
+                // a photo with a location must have been taken there (not on the walk in or out)
+                .filter { a in a.location.map { $0.distance(from: stay.location) <= 250 } ?? true }
         }
         guard !assets.isEmpty else { return PhotoClues() }
         var clues = PhotoClues()
+        clues.photoCount = assets.count
         // where they were taken (only ones close to the stay — not a zoomed-in photo of somewhere far)
         let spots = assets.compactMap(\.location).filter { $0.horizontalAccuracy > 0 && $0.horizontalAccuracy <= 65 && $0.distance(from: stay.location) <= 200 }
         if !spots.isEmpty {
@@ -177,7 +225,7 @@ struct PhotoClues {
         }
         // what's in them (up to 4 photos, small copies, recognised on the phone)
         var seen: [String: Float] = [:]
-        for a in assets.prefix(4) {
+        for a in assets.prefix(6) {
             guard let cg = await thumbnail(a) else { continue }
             let req = VNClassifyImageRequest()
             try? VNImageRequestHandler(cgImage: cg).perform([req])
@@ -204,5 +252,9 @@ struct PhotoClues {
             }
         }
     }
+}
+
+private extension String {
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
 

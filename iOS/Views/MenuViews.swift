@@ -1586,6 +1586,41 @@ struct ShopView: View {
             }
 
             if section == .balls {
+            // Combine: trade up a pile of balls for a better one
+            SwiftUI.Section {
+                ForEach(GameStore.ballRecipes, id: \.to) { r in
+                    let have = store.state.balls[r.from, default: 0]
+                    let can = have / r.cost
+                    HStack(spacing: 10) {
+                        ItemSprite(key: r.from.itemKey).frame(width: 26, height: 26)
+                        Text("×\(r.cost)").font(.rounded(14, .heavy))
+                        Image(systemName: "arrow.right").font(.system(size: 12, weight: .heavy)).foregroundStyle(Theme.inkSoft)
+                        ItemSprite(key: r.to.itemKey).frame(width: 26, height: 26)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("1 \(r.to.name)").font(.rounded(14, .heavy))
+                            Text("You have \(have) \(r.from.name)\(have == 1 ? "" : "s")").font(.rounded(11)).foregroundStyle(Theme.inkSoft)
+                        }
+                        Spacer()
+                        Button {
+                            if store.combineBalls(from: r.from, to: r.to, cost: r.cost) {
+                                SoundKit.shared.play(.select)
+                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                store.toast = "Combined \(r.cost) \(r.from.name)s into a \(r.to.name)!"
+                            }
+                        } label: {
+                            Text("Combine").font(.rounded(13, .heavy)).foregroundStyle(.white)
+                                .padding(.horizontal, 12).padding(.vertical, 7)
+                                .background(can > 0 ? Theme.teal.opacity(0.9) : .white.opacity(0.1), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(can == 0)
+                    }
+                    .glassRow()
+                }
+            } header: { Text("Combine balls") } footer: {
+                Text("Trade up: 5 Poké Balls make a Great Ball, 5 Great Balls make an Ultra Ball.")
+            }
+
             SwiftUI.Section {
                 ForEach(ItemCatalog.shop, id: \.ball) { entry in
                     let n = amounts[entry.ball, default: 1]

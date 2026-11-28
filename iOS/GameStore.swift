@@ -1258,6 +1258,18 @@ final class GameStore: ObservableObject {
         return result
     }
 
+    /// Combine balls into a better one (5 Poké Balls → 1 Great Ball, 5 Great Balls → 1 Ultra Ball).
+    static let ballRecipes: [(from: BallKind, to: BallKind, cost: Int)] = [(.poke, .great, 5), (.great, .ultra, 5)]
+
+    func combineBalls(from: BallKind, to: BallKind, cost: Int, times: Int = 1) -> Bool {
+        guard times > 0, state.balls[from, default: 0] >= cost * times else { return false }
+        mutate { s in
+            s.balls[from, default: 0] -= cost * times
+            s.balls[to, default: 0] += times
+        }
+        return true
+    }
+
     /// The BP counter: Frontier Battle Points for items and special balls.
     func buyWithBP(_ e: BPShop.Entry, count: Int = 1) -> Bool {
         var ok = false

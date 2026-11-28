@@ -319,6 +319,15 @@ struct JournalView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(g.name ?? "Finding the name…").font(.rounded(15, .heavy))
                                 Text(groupTimes(g)).font(.rounded(12)).foregroundStyle(Theme.inkSoft)
+                                // what you were doing, and what that's based on
+                                if let act = g.visits.lazy.compactMap(\.stay.activity).first {
+                                    Label(act, systemImage: Self.activitySymbol(act))
+                                        .font(.rounded(12, .heavy)).foregroundStyle(Theme.tealDark)
+                                }
+                                if let why = g.visits.lazy.compactMap(\.stay.clues).first {
+                                    Label(why, systemImage: why.contains("photo") ? "photo" : "sparkles")
+                                        .font(.rounded(11, .semibold)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                                }
                                 if selected == g.id && photos.allowed {
                                     PlacePhotos(group: g).padding(.top, 6)
                                         .transition(.opacity.combined(with: .move(edge: .top)))
@@ -490,6 +499,21 @@ struct JournalView: View {
                     .font(.rounded(12)).foregroundStyle(Theme.inkSoft)
             }
         }
+    }
+
+    static func activitySymbol(_ a: String) -> String {
+        let l = a.lowercased()
+        if l.contains("eat") || l.contains("food") || l.contains("meal") || l.contains("lunch") || l.contains("dinner") { return "fork.knife" }
+        if l.contains("coffee") || l.contains("tea") { return "cup.and.saucer.fill" }
+        if l.contains("drink") { return "wineglass.fill" }
+        if l.contains("shop") { return "bag.fill" }
+        if l.contains("work") && l.contains("out") { return "figure.strengthtraining.traditional" }
+        if l.contains("work") || l.contains("stud") { return "briefcase.fill" }
+        if l.contains("travel") || l.contains("train") { return "tram.fill" }
+        if l.contains("cinema") || l.contains("film") || l.contains("show") { return "theatermasks.fill" }
+        if l.contains("sight") || l.contains("museum") { return "building.columns.fill" }
+        if l.contains("stay") || l.contains("sleep") { return "bed.double.fill" }
+        return "figure.walk"
     }
 
     private func groupTimes(_ g: PlaceGroup) -> String {

@@ -6,6 +6,11 @@ enum WhatsNew {
     struct Note { let build: Int; let items: [String] }
 
     static let notes: [Note] = [
+        Note(build: 215, items: [
+            "Journal places now say what you were doing (Eating, Coffee break, Shopping…) and what the guess used — your photos (and what's in them) and Apple Intelligence.",
+            "Photos are matched more generously (just before and after a stay too), and older days are re-checked one by one so none get skipped.",
+            "Combine balls in the Poké Mart: 5 Poké Balls → 1 Great Ball, 5 Great Balls → 1 Ultra Ball.",
+        ]),
         Note(build: 214, items: [
             "Wild Pokémon lean a little towards where you are: parks bring more Grass and Bug types, stations Electric and Steel, the seaside Water, museums Rock and Ghost, gyms Fighting… it's still mostly random.",
             "Places use your photos: where a photo was taken pins down where you were, and Apple's on-device image recognition reads what's in it (a photo of food points to the restaurant, coffee to the café). Nothing leaves your phone.",
