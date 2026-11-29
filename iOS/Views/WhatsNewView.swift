@@ -6,10 +6,12 @@ enum WhatsNew {
     struct Note { let build: Int; let items: [String] }
 
     static let notes: [Note] = [
-        Note(build: 228, items: [
-            "Hurdle Dash has a new look: scrolling hills and a cheering crowd, proper striped hurdles, name tags, a live leaderboard, and a TAP! ring when you can save a Pokémon. Sprites no longer look stretched.",
-            "New in the Game Corner: Sky Hop. Bounce your buddy up a tower of Poké Ball tiles. Tilt to steer, ride Spoink for a big boost, stomp Zubat and grab coins as the sky turns to sunset and then space.",
-            "Relay Run has been removed.",
+        Note(build: 230, items: [
+            "Hurdle Dash now looks like a Gen 3 game: Emerald's font and text boxes, party icons that run, trees, a picket fence and a dirt track.",
+            "Hurdle Dash runs more smoothly. Tap a lane on the screen, or use the three buttons with your Pokémon's icons underneath.",
+            "The Hurdle Dash card shows a running Ponyta.",
+            "PC: you can now sort by Dex number from the box menu. Sort just this box, or sort all of your boxes into Dex order from Box 1 onward.",
+            "Sky Hop and Relay Run have been removed.",
         ]),
         Note(build: 226, items: [
             "New in the Game Corner: Hurdle Dash. Tap each of your three Pokémon to clear the hurdles and race three rival teams.",

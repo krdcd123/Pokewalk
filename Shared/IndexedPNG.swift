@@ -72,6 +72,11 @@ struct IndexedPNG {
         w = W; h = H; indices = out; palette = pal; self.depth = depth
     }
 
+    /// An image made from raw indices (e.g. an edited copy of another).
+    init(w: Int, h: Int, indices: [UInt8], palette: [(UInt8, UInt8, UInt8)]? = nil) {
+        self.w = w; self.h = h; self.indices = indices; self.palette = palette
+    }
+
     struct Rendered {
         let image: CGImage
         #if canImport(UIKit)

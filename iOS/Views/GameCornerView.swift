@@ -4,7 +4,7 @@ import QuartzCore
 /// Activities › Game Corner: Pokémon Jump with your buddy, coins for your scores, and the prize counter.
 struct GameCornerView: View {
     @EnvironmentObject private var store: GameStore
-    enum Game: String, Identifiable { case jump, hurdle, hop; var id: String { rawValue } }
+    enum Game: String, Identifiable { case jump, hurdle; var id: String { rawValue } }
     @State private var playing: Game?
     @State private var says: String?
     @State private var prizeTab = 0          // 0 Pokémon, 1 items
@@ -53,12 +53,9 @@ struct GameCornerView: View {
                 .padding(14)
                 .glassCard(22)
 
-                raceCard(.hurdle, title: "Hurdle Dash", symbol: "figure.run",
+                raceCard(.hurdle, title: "Hurdle Dash", species: 77,
                          line: g.hurdleBest > 0 ? String(format: "Best team time %.2f s · %d wins", g.hurdleBest, g.hurdleWins) : "Race three rival teams over the hurdles",
                          tint: Color(hex: 0xE8504A))
-                raceCard(.hop, title: "Sky Hop", symbol: "cloud.fill",
-                         line: g.hopBest > 0 ? "Best height \(g.hopBest) · \(g.hopPlays) climbs" : "Bounce your buddy up the Poké Ball tiles",
-                         tint: Color(hex: 0x3E7BE0))
 
                 if let says {
                     Text(says).font(.rounded(13, .heavy)).foregroundStyle(.yellow).frame(maxWidth: .infinity, alignment: .leading)
@@ -117,17 +114,15 @@ struct GameCornerView: View {
                 switch game {
                 case .jump: PokeJumpView(done: finish)
                 case .hurdle: HurdleDashView(done: finish)
-                case .hop: SkyHopView(done: finish)
                 }
             }
             .environmentObject(store)
         }
     }
 
-    private func raceCard(_ game: Game, title: String, symbol: String, line: String, tint: Color) -> some View {
+    private func raceCard(_ game: Game, title: String, species: Int, line: String, tint: Color) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).font(.system(size: 24, weight: .bold)).foregroundStyle(tint)
-                .frame(width: 44, height: 44)
+            Gen3IconView(species: species).frame(width: 48, height: 48)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.rounded(18, .black)).foregroundStyle(.white)
                 Text(line).font(.rounded(12, .semibold)).foregroundStyle(Theme.inkSoft)
@@ -438,5 +433,23 @@ struct PokeJumpView: View {
             l.addFilter(.shadow(color: .black, radius: 0, x: 0.8, y: 0.8))
             l.draw(text, at: CGPoint(x: 120, y: 9), anchor: .center)
         }
+    }
+}
+
+/// A Gen 3 party icon, flicking between its two frames like in the party menu.
+struct Gen3IconView: View {
+    let species: Int
+    @State private var frames: [CGImage] = []
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.27)) { tl in
+            let i = frames.count > 1 ? Int(tl.date.timeIntervalSinceReferenceDate / 0.27) % frames.count : 0
+            if i < frames.count {
+                Image(decorative: frames[i], scale: 1).interpolation(.none).resizable().scaledToFit()
+            } else {
+                Color.clear
+            }
+        }
+        .task { frames = await Gen3Icons.frames(species) }
     }
 }

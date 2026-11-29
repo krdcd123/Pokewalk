@@ -276,8 +276,6 @@ struct GameCorner: Codable, Equatable, Hashable {
     var prizes: [String] = []         // prize ids you've exchanged (for stats)
     var hurdleBest = 0.0              // Hurdle Dash: best team time in seconds (0 = not played)
     var hurdleWins = 0
-    var hopBest = 0                   // Sky Hop: best height
-    var hopPlays = 0
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -285,7 +283,7 @@ struct GameCorner: Codable, Equatable, Hashable {
         func v<T: Decodable>(_ k: CodingKeys, _ d: T) -> T { (try? c.decodeIfPresent(T.self, forKey: k)) ?? d }
         coins = v(.coins, 0); coinsEarned = v(.coinsEarned, 0); highScore = v(.highScore, 0)
         bestJumps = v(.bestJumps, 0); plays = v(.plays, 0); milestones = v(.milestones, []); prizes = v(.prizes, [])
-        hurdleBest = v(.hurdleBest, 0); hurdleWins = v(.hurdleWins, 0); hopBest = v(.hopBest, 0); hopPlays = v(.hopPlays, 0)
+        hurdleBest = v(.hurdleBest, 0); hurdleWins = v(.hurdleWins, 0)
     }
 }
 

@@ -118,6 +118,12 @@ struct PCView: View {
                         Button("Wallpaper \(w + 1)") { store.setWallpaper(boxIndex, w) }
                     }
                 }
+                Menu("Sort by Dex No.", systemImage: "arrow.up.arrow.down") {
+                    Button("Sort this box") { withAnimation { store.sortPC(box: boxIndex) } }
+                    if store.state.boxes.count > 1 {
+                        Button("Sort all \(store.state.boxes.count) boxes") { withAnimation { store.sortPC() } }
+                    }
+                }
                 Button("Add a box", systemImage: "plus") { store.addBox() }
             } label: {
                 VStack(spacing: 0) {

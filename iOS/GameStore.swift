@@ -1279,12 +1279,6 @@ final class GameStore: ObservableObject {
         return r
     }
 
-    func finishSkyHop(height: Int, pickups: Int) -> (coins: Int, record: Bool) {
-        var r = (coins: 0, record: false)
-        mutate { r = SkyHopRules.finish(height: height, pickups: pickups, in: &$0) }
-        return r
-    }
-
     func finishPokeJump(score: Int, jumps: Int) -> (coins: Int, bonus: Int, record: Bool) {
         var r = (coins: 0, bonus: 0, record: false)
         mutate { r = GameCornerRules.finish(score: score, jumps: jumps, in: &$0) }
@@ -1358,6 +1352,29 @@ final class GameStore: ObservableObject {
 
     func setWallpaper(_ index: Int, _ wallpaper: Int) {
         mutate { s in if s.boxes.indices.contains(index) { s.boxes[index].wallpaper = wallpaper } }
+    }
+
+    /// Sorts the PC by National Dex number (then shinies first, then highest level). With `box` set, only that
+    /// box is sorted; otherwise every Pokémon in the PC is sorted and packed in order from Box 1 onwards.
+    func sortPC(box: Int? = nil) {
+        mutate { s in
+            let mons = Dictionary(s.pokemon.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            func order(_ a: UUID, _ b: UUID) -> Bool {
+                guard let x = mons[a], let y = mons[b] else { return mons[a] != nil }
+                if x.speciesID != y.speciesID { return x.speciesID < y.speciesID }
+                if x.isShiny != y.isShiny { return x.isShiny }
+                return x.level > y.level
+            }
+            let indices = box.map { s.boxes.indices.contains($0) ? [$0] : [] } ?? Array(s.boxes.indices)
+            let ids = indices.flatMap { s.boxes[$0].slots.compactMap { $0 } }.sorted(by: order)
+            var n = 0
+            for b in indices {
+                for k in s.boxes[b].slots.indices {
+                    s.boxes[b].slots[k] = n < ids.count ? ids[n] : nil
+                    n += 1
+                }
+            }
+        }
     }
 
     func addBox() { mutate { $0.boxes.append(PCBox(name: "Box \($0.boxes.count + 1)", wallpaper: $0.boxes.count % 8)) } }
