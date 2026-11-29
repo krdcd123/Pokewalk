@@ -142,19 +142,31 @@ final class SoundKit: ObservableObject {
             lastSelectAt = Date()
         }
         activateSession()
+        if let p = player(for: e), p.play() { return }
+        // A player can die after an audio interruption or a media-services reset (a call, Siri, another app
+        // grabbing audio): it then silently refuses to play. Make a fresh one and try again.
+        players[e.rawValue] = nil
+        try? AVAudioSession.sharedInstance().setActive(true)
+        _ = player(for: e)?.play()
+    }
+
+    private func player(for e: Effect) -> AVAudioPlayer? {
         if players[e.rawValue] == nil {
-            if let u = customFile(named: e.rawValue) {
-                players[e.rawValue] = try? AVAudioPlayer(contentsOf: u)
-            } else {
-                players[e.rawValue] = try? AVAudioPlayer(data: Synth.wav(for: e))
-            }
-            players[e.rawValue]?.prepareToPlay()
+            var p: AVAudioPlayer?
+            if let u = customFile(named: e.rawValue) { p = try? AVAudioPlayer(contentsOf: u) }
+            // a custom file that won't load (or is empty) falls back to the built-in sound
+            if p == nil || (p?.duration ?? 0) <= 0 { p = try? AVAudioPlayer(data: Synth.wav(for: e)) }
+            p?.prepareToPlay()
+            players[e.rawValue] = p
         }
-        guard let p = players[e.rawValue] else { return }
+        guard let p = players[e.rawValue] else { return nil }
         p.volume = Float(effectsVolume)
         p.currentTime = 0
-        p.play()
+        return p
     }
+
+    /// After a media-services reset every player is dead: start again with fresh ones.
+    func resetPlayers() { players = [:] }
 
     // MARK: Music
 
@@ -227,15 +239,25 @@ final class SoundKit: ObservableObject {
         music = nil
     }
 
-    func appBecameActive() { refreshMusic() }
+    func appBecameActive() {
+        players = [:]            // fresh players each time you come back (old ones can be dead after interruptions)
+        refreshMusic()
+    }
     func appWentToBackground() { music?.stop(); music = nil; nowPlaying = nil }
 
     // MARK: Global "select" sound for taps
 
     private var tapRecognizer: UITapGestureRecognizer?
+    private var watchingResets = false
     private let tapDelegate = TapDelegate()
 
     func installTapSound() {
+        if !watchingResets {
+            watchingResets = true
+            NotificationCenter.default.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { _ in
+                Task { @MainActor in SoundKit.shared.resetPlayers() }
+            }
+        }
         guard tapRecognizer == nil,
               let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first
         else { return }
