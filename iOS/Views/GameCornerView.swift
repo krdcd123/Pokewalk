@@ -90,6 +90,7 @@ struct GameCornerView: View {
                             Button {
                                 let r = store.exchangePrize(p)
                                 if r.ok {
+                                    SoundKit.shared.play(.useItem)
                                     SoundKit.shared.play(.coins)
                                     UINotificationFeedbackGenerator().notificationOccurred(.success)
                                     says = r.mon != nil ? "\(p.name) was sent to your PC." : "Got \(p.name)!"

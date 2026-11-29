@@ -200,7 +200,12 @@ struct MapHomeView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
             }
-            .blur(radius: showCard || sheet != nil || infoID != nil ? 16 : 0)
+            // Menus open over a still, blurred picture of the map (blurring the live map redrew every frame)
+            .overlay {
+                if showCard || sheet != nil || infoID != nil {
+                    HomeMapCover(camera: lastCamera).ignoresSafeArea().transition(.opacity)
+                }
+            }
             .allowsHitTesting(!showCard && sheet == nil && infoID == nil)
 
             // Menu / Wild Pokémon: our own panel over the live, blurred map (a system sheet dims it to grey)
@@ -375,6 +380,7 @@ struct MapHomeView: View {
         // Always keep you in view: if you pan away, it glides back to you after a few seconds
         .onMapCameraChange(frequency: .onEnd) { ctx in
             lastCamera = ctx.camera
+            HomeMapCover.prepare(ctx.camera)
             guard didInitialZoom else { return }
             // Pinch-zooming sets the zoom we keep from now on (sane range only, so a glitchy frame can't stick)
             if (80...20_000).contains(ctx.camera.distance), abs(ctx.camera.distance - zoomDistance) > zoomDistance * 0.01 {
@@ -1180,7 +1186,7 @@ struct WorkoutPickerPopup: View {
 
     var body: some View {
         ZStack {
-            LocationBackdrop().blur(radius: 14).ignoresSafeArea()
+            SnapshotBackdrop(distance: 320, pitch: 72, blur: 18).ignoresSafeArea()
             Color.black.opacity(0.35).ignoresSafeArea()
                 .onTapGesture { SoundKit.shared.play(.select); close() }
             VStack(spacing: 14) {
@@ -1318,4 +1324,49 @@ private struct CompassButton: View {
 final class MapScratch {
     var lastCamera: MapCamera?
     var recentFixes: [CLLocation] = []
+}
+
+/// The home map as a blurred still, behind open menus. Made from the map's current camera; kept ready in
+/// the background as the map moves so it appears instantly.
+struct HomeMapCover: View {
+    let camera: MapCamera?
+    @Environment(\.colorScheme) private var scheme
+    @State private var image: UIImage?
+
+    @MainActor private static var lastPrepared: (MapCamera, Date)?
+
+    static func shot(_ c: MapCamera, dark: Bool = true) -> MapSnapshots.Shot {
+        let b = UIScreen.main.bounds
+        return .init(lat: c.centerCoordinate.latitude, lon: c.centerCoordinate.longitude, distance: c.distance,
+                     pitch: c.pitch, heading: c.heading, realistic: false, blur: 16,
+                     width: b.width, height: b.height, dark: dark)
+    }
+
+    /// Makes the picture for this camera ahead of time (at most every 8 s, and only once the view has changed).
+    @MainActor static func prepare(_ c: MapCamera) {
+        if let (last, at) = lastPrepared, Date().timeIntervalSince(at) < 8 ||
+            (CLLocation(latitude: last.centerCoordinate.latitude, longitude: last.centerCoordinate.longitude)
+                .distance(from: CLLocation(latitude: c.centerCoordinate.latitude, longitude: c.centerCoordinate.longitude)) < c.distance * 0.1
+             && MapHomeView.angle(last.heading, c.heading) < 10 && abs(last.distance - c.distance) < c.distance * 0.1) { return }
+        lastPrepared = (c, .now)
+        let dark = UITraitCollection.current.userInterfaceStyle != .light
+        Task { _ = await MapSnapshots.shared.image(shot(c, dark: dark)) }
+    }
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial)          // until the picture's ready
+            if let image {
+                Color.clear.overlay { Image(uiImage: image).resizable().scaledToFill() }.clipped()
+            }
+        }
+        .allowsHitTesting(false)
+        .task {
+            guard let camera else { return }
+            let s = Self.shot(camera, dark: scheme == .dark)
+            if let hit = MapSnapshots.shared.cached(s) { image = hit; return }
+            let img = await MapSnapshots.shared.image(s)
+            withAnimation(.easeInOut(duration: 0.25)) { image = img }
+        }
+    }
 }

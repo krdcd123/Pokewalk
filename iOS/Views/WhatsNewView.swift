@@ -6,6 +6,10 @@ enum WhatsNew {
     struct Note { let build: Int; let items: [String] }
 
     static let notes: [Note] = [
+        Note(build: 233, items: [
+            "Menus open and scroll much more smoothly: the blurred map behind them is now a still picture instead of the live map being blurred every frame. The same applies to battles, catches, evolutions and the workout picker.",
+            "Buying at the Game Corner plays the use-item sound.",
+        ]),
         Note(build: 232, items: [
             "Game Corner Pokémon can be shiny. Each one costs full price and goes straight to your PC, so check your boxes to see if you got one. Each prize shows how many times you've bought it.",
         ]),

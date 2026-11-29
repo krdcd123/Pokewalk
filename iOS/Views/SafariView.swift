@@ -723,24 +723,8 @@ struct LocationBackdrop: View {
     var fallback: MetLocation?
 
     var body: some View {
-        let here = LocationTracker.shared.currentLocation()
-        let loc = here?.coordinate
-            ?? fallback.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
-        let heading = (here?.course ?? -1) >= 0 ? here!.course : 0
-        ZStack {
-            if let loc {
-                Map(initialPosition: .camera(MapCamera(centerCoordinate: loc, distance: 320, heading: heading, pitch: 72)),
-                    interactionModes: [])
-                    .mapStyle(.standard(elevation: .realistic, pointsOfInterest: .excludingAll))
-                    .allowsHitTesting(false)
-                    .scaleEffect(1.1)                  // hide the blurred edges
-                    .blur(radius: 7)
-            } else {
-                AppBackground()
-            }
-            LinearGradient(colors: [.black.opacity(0.35), .black.opacity(0.05), .black.opacity(0.45)],
-                           startPoint: .top, endPoint: .bottom)
-        }
-        .ignoresSafeArea()
+        SnapshotBackdrop(fallback: fallback.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) },
+                         distance: 320, pitch: 72, realistic: true, blur: 7)
+            .ignoresSafeArea()
     }
 }

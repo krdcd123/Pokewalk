@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreImage.CIFilterBuiltins
 import MapKit
 
 // MARK: - Liquid Glass look, used by every screen
@@ -187,20 +188,112 @@ private struct GlassScreen: ViewModifier {
 
 /// Your surroundings, zoomed in and blurred — the backdrop for full-screen moments (evolution…).
 struct BlurredMapBackdrop: View {
-    var body: some View {
-        ZStack {
-            if let loc = LocationTracker.shared.currentLocation()?.coordinate {
-                Map(initialPosition: .camera(MapCamera(centerCoordinate: loc, distance: 300, heading: 0, pitch: 50)),
-                    interactionModes: [])
-                    .mapStyle(.standard(elevation: .realistic, pointsOfInterest: .excludingAll))
-                    .allowsHitTesting(false)
-                    .scaleEffect(1.15)
-                    .blur(radius: 16)
-            } else {
-                AppBackground()
-            }
-            LinearGradient(colors: [.black.opacity(0.4), .black.opacity(0.15), .black.opacity(0.5)],
-                           startPoint: .top, endPoint: .bottom)
+    var body: some View { SnapshotBackdrop(distance: 300, pitch: 50, blur: 16, dark: [0.4, 0.15, 0.5]) }
+}
+
+// MARK: - Blurred map pictures
+// A live MapKit view with a SwiftUI blur on top is re-blurred every frame (the map never stops drawing),
+// which made every menu and popup over it lag. These are still pictures instead: a MapKit snapshot of the
+// same view, blurred once with Core Image and kept.
+
+@MainActor
+final class MapSnapshots {
+    static let shared = MapSnapshots()
+    private var cache: [String: UIImage] = [:]
+    private var order: [String] = []
+    private var inFlight: [String: Task<UIImage?, Never>] = [:]
+
+    struct Shot: Hashable {
+        var lat: Double, lon: Double, distance: Double, pitch: Double, heading: Double
+        var realistic: Bool, blur: Double, width: Double, height: Double, dark: Bool
+        /// Close-enough shots share a picture (≈20 m, 10°, 10% zoom).
+        var key: String {
+            String(format: "%.4f,%.4f,%.0f,%.0f,%.0f,%d,%.0f,%.0f,%.0f,%d", lat, lon, log(max(distance, 1)) * 10,
+                   pitch, (heading / 10).rounded(), realistic ? 1 : 0, blur, width, height, dark ? 1 : 0)
         }
+    }
+
+    func cached(_ shot: Shot) -> UIImage? { cache[shot.key] }
+
+    func image(_ shot: Shot) async -> UIImage? {
+        let k = shot.key
+        if let hit = cache[k] { return hit }
+        if let t = inFlight[k] { return await t.value }
+        let t = Task<UIImage?, Never> { @MainActor in
+            let o = MKMapSnapshotter.Options()
+            o.camera = MKMapCamera(lookingAtCenter: CLLocationCoordinate2D(latitude: shot.lat, longitude: shot.lon),
+                                   fromDistance: shot.distance, pitch: shot.pitch, heading: shot.heading)
+            o.size = CGSize(width: shot.width, height: shot.height)
+            o.scale = 1                                   // it's going to be blurred anyway
+            let cfg = MKStandardMapConfiguration(elevationStyle: shot.realistic ? .realistic : .flat)
+            cfg.pointOfInterestFilter = .excludingAll
+            o.preferredConfiguration = cfg
+            o.traitCollection = UITraitCollection(userInterfaceStyle: shot.dark ? .dark : .light)
+            guard let snap = try? await MKMapSnapshotter(options: o).start() else { return nil }
+            let radius = shot.blur
+            let raw = snap.image
+            return await Task.detached(priority: .userInitiated) { MapSnapshots.blur(raw, radius: radius) }.value ?? raw
+        }
+        inFlight[k] = t
+        let img = await t.value
+        inFlight[k] = nil
+        if let img {
+            cache[k] = img
+            order.append(k)
+            if order.count > 12 { cache[order.removeFirst()] = nil }
+        }
+        return img
+    }
+
+    nonisolated static func blur(_ img: UIImage, radius: Double) -> UIImage? {
+        guard radius > 0, let ci = CIImage(image: img) else { return img }
+        let f = CIFilter.gaussianBlur()
+        f.inputImage = ci.clampedToExtent()
+        f.radius = Float(radius)
+        guard let out = f.outputImage, let cg = CIContext().createCGImage(out, from: ci.extent) else { return nil }
+        return UIImage(cgImage: cg)
+    }
+}
+
+/// A blurred still of the map around you (or `fallback`), darkened top and bottom.
+struct SnapshotBackdrop: View {
+    var fallback: CLLocationCoordinate2D? = nil
+    var distance: Double = 320
+    var pitch: Double = 60
+    var heading: Double? = nil
+    var realistic = true
+    var blur: Double = 10
+    var dark: [Double] = [0.35, 0.05, 0.45]
+    @Environment(\.colorScheme) private var scheme
+    @State private var image: UIImage?
+
+    private func shot(_ size: CGSize) -> MapSnapshots.Shot? {
+        let here = LocationTracker.shared.currentLocation()
+        guard let c = here?.coordinate ?? fallback, size.width > 0 else { return nil }
+        let h = heading ?? ((here?.course ?? -1) >= 0 ? here!.course : 0)
+        return .init(lat: c.latitude, lon: c.longitude, distance: distance, pitch: pitch, heading: h, realistic: realistic,
+                     blur: blur, width: min(size.width, 500), height: min(size.height, 1000), dark: scheme == .dark)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                AppBackground()
+                if let image {
+                    Color.clear.overlay { Image(uiImage: image).resizable().scaledToFill() }
+                        .clipped()
+                        .transition(.opacity)
+                }
+                LinearGradient(colors: [.black.opacity(dark[0]), .black.opacity(dark[1]), .black.opacity(dark[2])],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            .task(id: shot(geo.size)?.key) {
+                guard let s = shot(geo.size) else { return }
+                if let hit = MapSnapshots.shared.cached(s) { image = hit; return }
+                let img = await MapSnapshots.shared.image(s)
+                withAnimation(.easeInOut(duration: 0.3)) { image = img }
+            }
+        }
+        .allowsHitTesting(false)
     }
 }

@@ -1,8 +1,6 @@
 import SwiftUI
 import MapKit
 import QuartzCore
-import CoreImage
-import CoreImage.CIFilterBuiltins
 
 // MARK: - Shared bits for the Game Corner's games
 
@@ -31,63 +29,11 @@ final class FrameTicker: NSObject {
     }
 }
 
-/// A still, blurred picture of the map where you are — made once (MapKit snapshot + blur) so it costs nothing
-/// while a game redraws 60 times a second on top of it.
-@MainActor
-final class LocationSnapshotBackdrop {
-    static let shared = LocationSnapshotBackdrop()
-    private(set) var image: UIImage?
-    private var madeAt: CLLocation?
-
-    func get() async -> UIImage? {
-        guard let loc = LocationTracker.shared.currentLocation() else { return image }
-        if let image, let m = madeAt, m.distance(from: loc) < 250 { return image }
-        let o = MKMapSnapshotter.Options()
-        o.camera = MKMapCamera(lookingAtCenter: loc.coordinate, fromDistance: 350, pitch: 50, heading: 0)
-        o.size = CGSize(width: 390, height: 844)
-        o.scale = 1
-        let cfg = MKStandardMapConfiguration(elevationStyle: .realistic)
-        cfg.pointOfInterestFilter = .excludingAll
-        o.preferredConfiguration = cfg
-        o.traitCollection = UITraitCollection(userInterfaceStyle: .dark)
-        guard let snap = try? await MKMapSnapshotter(options: o).start() else { return image }
-        let blurred = await Task.detached(priority: .userInitiated) { Self.blur(snap.image) }.value
-        image = blurred ?? snap.image
-        madeAt = loc
-        return image
-    }
-
-    nonisolated private static func blur(_ img: UIImage) -> UIImage? {
-        guard let ci = CIImage(image: img) else { return nil }
-        let f = CIFilter.gaussianBlur()
-        f.inputImage = ci.clampedToExtent()
-        f.radius = 14
-        let ctx = CIContext()
-        guard let out = f.outputImage, let cg = ctx.createCGImage(out, from: ci.extent) else { return nil }
-        return UIImage(cgImage: cg)
-    }
-}
-
 /// Full-screen background: your surroundings, blurred and darkened (the app gradient until it's ready).
 struct BlurredLocationBackground: View {
-    @State private var img: UIImage? = LocationSnapshotBackdrop.shared.image
-
     var body: some View {
-        ZStack {
-            AppBackground()
-            if let img {
-                Color.clear.overlay { Image(uiImage: img).resizable().scaledToFill() }
-                    .clipped()
-                    .transition(.opacity)
-            }
-            LinearGradient(colors: [.black.opacity(0.45), .black.opacity(0.2), .black.opacity(0.55)],
-                           startPoint: .top, endPoint: .bottom)
-        }
-        .ignoresSafeArea()
-        .task {
-            let i = await LocationSnapshotBackdrop.shared.get()
-            withAnimation(.easeInOut(duration: 0.4)) { img = i }
-        }
+        SnapshotBackdrop(distance: 350, pitch: 50, blur: 14, dark: [0.45, 0.2, 0.55])
+            .ignoresSafeArea()
     }
 }
 
