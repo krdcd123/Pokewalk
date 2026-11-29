@@ -34,8 +34,8 @@ final class FrameTicker: NSObject {
 /// A still, blurred picture of the map where you are — made once (MapKit snapshot + blur) so it costs nothing
 /// while a game redraws 60 times a second on top of it.
 @MainActor
-final class LocationBackdrop {
-    static let shared = LocationBackdrop()
+final class LocationSnapshotBackdrop {
+    static let shared = LocationSnapshotBackdrop()
     private(set) var image: UIImage?
     private var madeAt: CLLocation?
 
@@ -70,7 +70,7 @@ final class LocationBackdrop {
 
 /// Full-screen background: your surroundings, blurred and darkened (the app gradient until it's ready).
 struct BlurredLocationBackground: View {
-    @State private var img: UIImage? = LocationBackdrop.shared.image
+    @State private var img: UIImage? = LocationSnapshotBackdrop.shared.image
 
     var body: some View {
         ZStack {
@@ -85,7 +85,7 @@ struct BlurredLocationBackground: View {
         }
         .ignoresSafeArea()
         .task {
-            let i = await LocationBackdrop.shared.get()
+            let i = await LocationSnapshotBackdrop.shared.get()
             withAnimation(.easeInOut(duration: 0.4)) { img = i }
         }
     }
