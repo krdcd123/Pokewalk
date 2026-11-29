@@ -249,21 +249,20 @@ struct PokeJumpView: View {
 
                 Spacer(minLength: 0)
 
-                // B and A, laid out like a Game Boy Advance (A a little higher, on the right)
-                HStack(alignment: .bottom, spacing: 34) {
-                    padButton("B", size: 86) {
+                // B and A side by side across the bottom half: B (blue) left, A (red) right
+                HStack(spacing: 0) {
+                    Spacer()
+                    padButton("B", size: 104, tint: Color(hex: 0x3A6FD8)) {
                         SoundKit.shared.play(.select)
                         engine.paused = true
                         askLeave = true
                     }
-                    .padding(.top, 40)
-                    padButton("A", size: 96) { engine.tap() }
-                        .padding(.bottom, 40)
+                    Spacer()
+                    padButton("A", size: 104, tint: Color(hex: 0xD83A3A)) { engine.tap() }
+                    Spacer()
                 }
-                .rotationEffect(.degrees(-8))
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.trailing, 30)
-                .padding(.bottom, 20)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 50)
                 .opacity(engine.phase == .over ? 0 : 1)
             }
             .padding(.top, 60)
@@ -312,13 +311,13 @@ struct PokeJumpView: View {
     }
 
     /// A round Game Boy-style button that fires the moment your finger lands.
-    private func padButton(_ letter: String, size: CGFloat, action: @escaping () -> Void) -> some View {
+    private func padButton(_ letter: String, size: CGFloat, tint: Color, action: @escaping () -> Void) -> some View {
         Text(letter)
             .font(.system(size: size * 0.36, weight: .black, design: .rounded))
             .foregroundStyle(.white.opacity(0.9))
             .frame(width: size, height: size)
-            .background(Circle().fill(Color(hex: 0x5B4E8C).opacity(0.55)))
-            .glassCircle(tint: Color(hex: 0x5B4E8C), interactive: true)
+            .background(Circle().fill(tint.opacity(0.6)))
+            .glassCircle(tint: tint, interactive: true)
             .shadow(color: .black.opacity(0.35), radius: 6, y: 4)
             .contentShape(Circle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { v in if v.translation == .zero { action() } })

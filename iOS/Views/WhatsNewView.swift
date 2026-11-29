@@ -6,6 +6,9 @@ enum WhatsNew {
     struct Note { let build: Int; let items: [String] }
 
     static let notes: [Note] = [
+        Note(build: 223, items: [
+            "Pokémon Jump: the A and B buttons now sit side by side across the bottom of the screen, with a red A and a blue B.",
+        ]),
         Note(build: 222, items: [
             "Pokémon Jump on Apple Watch: open Activities › Game Corner and tap anywhere on the screen to jump. Coins and high scores go to your iPhone.",
         ]),
