@@ -33,7 +33,7 @@ final class PokeJumpGfx {
         scenery = c.image()
 
         // Venusaur: a 32×64-tile map holding three 160-px-tall poses
-        venusaur = (0..<3).map { pose in
+        venusaur = (0..<3).compactMap { pose in
             var v = Canvas(w: 240, h: 160)
             v.map(veP, [UInt8](veM), cols: 32, rows: 20, from: pose * 20, opaque0: false)
             return v.image()
@@ -46,7 +46,7 @@ final class PokeJumpGfx {
         let xs = [16, 40, 72, 104, 136, 168, 200, 224]
         var dark = v1.palette ?? []
         for i in 1...3 where i < pal2.count && i < dark.count { dark[i] = pal2[i] }
-        vine = (0..<10).map { state in
+        vine = (0..<10).compactMap { state in
             let f = state <= 5 ? state : 10 - state
             let pal = state <= 5 ? (v1.palette ?? []) : dark
             var v = Canvas(w: 240, h: 160)
