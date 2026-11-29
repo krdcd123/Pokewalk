@@ -1463,6 +1463,8 @@ final class GameStore: ObservableObject {
         a.nextProject = s.ranch.nextProject?.name
         a.daycareOpen = s.daycare.open
         a.daycareUnlocked = DaycareRules.canStart(s) || s.daycare.open
+        a.coins = s.gameCorner.coins
+        a.jumpHighScore = s.gameCorner.highScore
         a.contestsUnlocked = ContestRules.canStart(s) || s.contests.open
         let parents = daycareParents
         a.parents = parents.map(\.speciesID)

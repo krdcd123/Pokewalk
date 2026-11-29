@@ -32,6 +32,8 @@ struct WatchSnapshot: Codable, Equatable {
         var nextProject: String?
         var daycareOpen = false
         var daycareUnlocked = false            // Ranch requirements met (else the Daycare isn't shown)
+        var coins = 0                          // Game Corner
+        var jumpHighScore = 0
         var contestsUnlocked = false
         var parents: [Int] = []
         var compatibility: String?

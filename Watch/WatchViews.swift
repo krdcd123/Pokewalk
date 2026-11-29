@@ -5,7 +5,7 @@ import WatchKit
 
 /// Screens in the watch app (also where a tapped notification can jump to).
 enum WatchRoute: Hashable {
-    case party, bag, wild, map, workout, garden, activities
+    case party, bag, wild, map, workout, garden, activities, pokeJump
     case summary(String)    // party member id
     case battle(String)     // wild Pokémon id
 }
@@ -53,6 +53,7 @@ struct WatchRootView: View {
                     case .workout: WorkoutPickerPage()
                     case .garden: GardenPage()
                     case .activities: ActivitiesPage()
+                    case .pokeJump: WatchPokeJumpView()
                     case .summary(let id): SummaryPage(memberID: id)
                     case .battle(let id): BattlePage(wildID: id)
                     }
@@ -938,6 +939,7 @@ struct ActivitiesPage: View {
                     }
                 }
                 frontierCard(a)
+                gameCornerCard(a)
                 if a.contestsUnlocked { contestCard(a) }
                 if !a.season.isEmpty {
                     HStack(spacing: 6) {
@@ -1052,6 +1054,16 @@ struct ActivitiesPage: View {
                 .font(.caption2)
             Text("\(a.badges) badge\(a.badges == 1 ? "" : "s") · battle on iPhone").font(.caption2).foregroundStyle(.secondary)
         }
+    }
+
+    private func gameCornerCard(_ a: WatchSnapshot.Activities) -> some View {
+        NavigationLink(value: WatchRoute.pokeJump) {
+            card("Game Corner", "suit.club.fill", Color(hex: 0x7BC67E)) {
+                Text("Pokémon Jump · tap to play").font(.caption2)
+                Text("\(a.coins) coins · best \(a.jumpHighScore)").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     private func contestCard(_ a: WatchSnapshot.Activities) -> some View {

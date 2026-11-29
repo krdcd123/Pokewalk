@@ -1,4 +1,6 @@
-import UIKit
+import Foundation
+import CoreGraphics
+import ImageIO
 
 /// Pokémon Jump's graphics, built from the pokeemerald decompilation the way the GBA draws them (tiles + tilemaps +
 /// palettes, downloaded the first time and cached — nothing from the game ships with the app):
@@ -19,13 +21,13 @@ final class PokeJumpGfx {
 
     func load() async -> Bool {
         if ready { return true }
-        guard let bgP = await png("bg.png"), let bgM = await PretFiles.data(dir + "bg.bin"),
-              let veP = await png("venusaur.png"), let veM = await PretFiles.data(dir + "venusaur.bin"),
-              let boP = await png("bonuses.png"), let boM = await PretFiles.data(dir + "bonuses.bin"),
+        guard let bgP = await png("bg.png"), let bgM = await file(dir + "bg.bin"),
+              let veP = await png("venusaur.png"), let veM = await file(dir + "venusaur.bin"),
+              let boP = await png("bonuses.png"), let boM = await file(dir + "bonuses.bin"),
               let v1 = await png("vine1.png"), let v2 = await png("vine2.png"),
               let v3 = await png("vine3.png"), let v4 = await png("vine4.png"),
               let st = await png("star.png"),
-              let pal2 = await PretFiles.palette(dir + "pal2.pal") else { return false }
+              let pal2 = await palette(dir + "pal2.pal") else { return false }
 
         // Scenery: 32×20 tiles, its own palette, colour 0 drawn (it's the backdrop)
         var c = Canvas(w: 240, h: 160)
@@ -77,15 +79,48 @@ final class PokeJumpGfx {
     }
 
     private func png(_ name: String) async -> IndexedPNG? {
-        guard let d = await PretFiles.data(dir + name) else { return nil }
+        guard let d = await file(dir + name) else { return nil }
         return IndexedPNG(d)
+    }
+
+    /// A pokeemerald file, downloaded once and cached (on the iPhone and the watch alike).
+    private func file(_ path: String) async -> Data? {
+        let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("sprite-cache/pret", isDirectory: true)
+        try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        let local = cache.appendingPathComponent(path.replacingOccurrences(of: "/", with: "_"))
+        if let d = try? Data(contentsOf: local) { return d }
+        guard let url = URL(string: "https://raw.githubusercontent.com/pret/pokeemerald/master/" + path),
+              let (d, resp) = try? await URLSession.shared.mirroredData(from: url),
+              (resp as? HTTPURLResponse)?.statusCode == 200, !d.isEmpty else { return nil }
+        try? d.write(to: local, options: .atomic)
+        return d
+    }
+
+    private func palette(_ path: String) async -> Pal? {
+        guard let d = await file(path), let text = String(data: d, encoding: .utf8) else { return nil }
+        let rows = text.split(whereSeparator: \.isNewline).dropFirst(3).compactMap { line -> (UInt8, UInt8, UInt8)? in
+            let n = line.split(separator: " ").compactMap { UInt8($0.trimmingCharacters(in: .whitespaces)) }
+            return n.count >= 3 ? (n[0], n[1], n[2]) : nil
+        }
+        return rows.count >= 16 ? rows : nil
     }
 
     /// Gen 3 (Emerald) front sprite for a jumper, and how far its feet are from the bottom of the 64×64 box.
     func monSprite(_ id: Int, shiny: Bool) async -> (CGImage, Int)? {
         let path = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iii/emerald/\(shiny ? "shiny/" : "")\(id).png"
-        guard let url = URL(string: path), let (d, _) = try? await URLSession.shared.mirroredData(from: url),
-              let img = UIImage(data: d)?.cgImage else { return nil }
+        let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("sprite-cache/pret/emerald_\(id)\(shiny ? "_s" : "").png")
+        try? FileManager.default.createDirectory(at: cache.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var data = try? Data(contentsOf: cache)
+        if data == nil, let url = URL(string: path), let (d, r) = try? await URLSession.shared.mirroredData(from: url),
+           (r as? HTTPURLResponse)?.statusCode == 200 {
+            data = d
+            try? d.write(to: cache, options: .atomic)
+        }
+        guard let d = data,
+              let src = CGImageSourceCreateWithData(d as CFData, nil),
+              let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
         // empty rows at the bottom
         let w = img.width, h = img.height
         var px = [UInt8](repeating: 0, count: w * h * 4)

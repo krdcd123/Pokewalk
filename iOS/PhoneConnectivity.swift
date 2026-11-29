@@ -104,6 +104,14 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
     func session(_ session: WCSession, didReceiveMessage message: [String: Any],
                  replyHandler: @escaping ([String: Any]) -> Void) {
         switch message["request"] as? String {
+        case "pokejump":
+            // a Pokémon Jump game played on the watch: pay its coins here
+            Task { @MainActor in
+                let r = GameStore.shared.finishPokeJump(score: message["score"] as? Int ?? 0, jumps: message["jumps"] as? Int ?? 0)
+                replyHandler(["coins": r.coins, "bonus": r.bonus, "record": r.record,
+                              "snapshot": (try? JSONEncoder().encode(GameStore.shared.snapshot)) ?? Data()])
+            }
+            return
         case "buddy":
             Task { @MainActor in
                 let name = await Self.applyBuddy(message)
@@ -180,6 +188,12 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
     }
 
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        if userInfo["request"] as? String == "pokejump" {
+            Task { @MainActor in
+                _ = GameStore.shared.finishPokeJump(score: userInfo["score"] as? Int ?? 0, jumps: userInfo["jumps"] as? Int ?? 0)
+            }
+            return
+        }
         if userInfo["request"] as? String == "buddy" {
             Task { @MainActor in _ = await Self.applyBuddy(userInfo) }
             return

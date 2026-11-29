@@ -258,6 +258,20 @@ final class WatchModel: NSObject, ObservableObject {
         }
     }
 
+    /// Sends a Pokémon Jump score from the watch to the phone, which pays the coins. Returns a line to show.
+    func submitPokeJump(score: Int, jumps: Int) async -> String {
+        let msg: [String: Any] = ["request": "pokejump", "score": score, "jumps": jumps]
+        if let r = await ask(msg) {
+            ingest(r["snapshot"] as? Data)
+            let coins = (r["coins"] as? Int ?? 0) + (r["bonus"] as? Int ?? 0)
+            let record = r["record"] as? Bool ?? false
+            return (record ? "New record! " : "") + "+\(coins) coin\(coins == 1 ? "" : "s")"
+        }
+        guard WCSession.default.activationState == .activated else { return "Couldn't reach your iPhone" }
+        WCSession.default.transferUserInfo(msg)     // paid when the phone next wakes
+        return "Coins will be added on your iPhone"
+    }
+
     /// Makes a party Pokémon your walking buddy (on the phone too). Returns a message to show.
     func makeBuddy(_ member: WatchSnapshot.Member) async -> String {
         // Swap the buddy here first so the app and complications change instantly,
