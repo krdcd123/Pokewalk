@@ -45,7 +45,7 @@ struct StorageView: View {
                                 .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.press)
                         }
                     }
                 }

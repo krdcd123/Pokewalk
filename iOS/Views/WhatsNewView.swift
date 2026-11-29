@@ -6,6 +6,10 @@ enum WhatsNew {
     struct Note { let build: Int; let items: [String] }
 
     static let notes: [Note] = [
+        Note(build: 219, items: [
+            "Buttons respond on the first tap everywhere (the glass effect was sometimes swallowing taps) — they still squish when pressed.",
+            "Game Corner: the prize counter has Pokémon and Items tabs, and Pokémon Jump uses the app's background.",
+        ]),
         Note(build: 217, items: [
             "New: the Game Corner (Activities) with Pokémon Jump from the Gen 3 games — your buddy jumps the Venusaur's vine with your party. Jump together for NICE, GOOD, GREAT and EXCELLENT bonuses.",
             "Scores earn Game Corner coins (1 per 50 points, plus big one-off bonuses for new high scores). Spend them at the prize counter on Abra, Clefairy, Pinsir, Dratini, Scyther, Porygon and rare items.",
@@ -129,7 +133,7 @@ struct WhatsNewView: View {
                     .frame(maxWidth: .infinity).padding(.vertical, 12)
                     .glassCapsule(tint: Theme.teal, interactive: true)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
         }
         .padding(22)
         .presentationDetents([.medium, .large])

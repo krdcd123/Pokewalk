@@ -87,7 +87,7 @@ struct PhotoStrip: View {
             LazyHStack(spacing: 8) {
                 ForEach(Array(assets.enumerated()), id: \.element.localIdentifier) { i, a in
                     Button { open = PhotoViewerItem(index: i) } label: { PhotoThumb(asset: a, size: size) }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.press)
                 }
             }
         }
@@ -133,7 +133,7 @@ struct PhotoViewer: View {
                         .frame(width: 60, height: 60)      // bigger invisible tap area
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 Spacer()
                 if let d = assets[safe: index]?.creationDate {
                     Text(d.formatted(date: .abbreviated, time: .shortened))

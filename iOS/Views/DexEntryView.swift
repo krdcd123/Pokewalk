@@ -77,7 +77,7 @@ struct DexEntryView: View {
                                 .glassCircle(tint: showShiny ? Color(hex: 0xFFD54A).opacity(0.5) : nil)
                                 .contentTransition(.symbolEffect(.replace))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.press)
                         .offset(x: 40, y: 4)
                         .accessibilityLabel(showShiny ? "Show normal colours" : "Show shiny colours")
                     }

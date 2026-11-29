@@ -70,7 +70,7 @@ struct GardenView: View {
                             .padding(.horizontal, 12).padding(.vertical, 7)
                             .glassCapsule(tint: Theme.teal, interactive: true)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                 }
             }
             Spacer(minLength: 0)
@@ -235,7 +235,7 @@ struct GardenView: View {
                         .padding(.horizontal, 18).padding(.vertical, 10)
                         .glassCapsule(tint: money >= price ? Theme.teal : nil, interactive: true)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 Text("You have ₽\(money.formatted())").font(.rounded(12, .bold)).foregroundStyle(.white.opacity(0.8))
             }
         }
@@ -402,7 +402,7 @@ struct GardenView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
 
             if traitsOpen {
                 VStack(alignment: .leading, spacing: 10) {
@@ -442,7 +442,7 @@ struct GardenView: View {
                             .padding(.horizontal, 12).padding(.vertical, 6)
                             .glassCapsule(tint: Theme.teal, interactive: true)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                 }
             }
             if list.isEmpty {
@@ -473,13 +473,13 @@ struct GardenView: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .accessibilityHint("Makes it jump in the garden")
                     Button { store.removeGardenWorker(mon.id); SoundKit.shared.play(.select) } label: {
                         Image(systemName: "xmark").font(.system(size: 13, weight: .heavy)).foregroundStyle(.white)
                             .frame(width: 30, height: 30).glassCircle()
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .accessibilityLabel("Stop \(mon.name) working")
                 }
             }

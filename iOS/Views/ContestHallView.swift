@@ -101,7 +101,7 @@ struct ContestHallView: View {
                             .padding(.horizontal, 12).padding(.vertical, 6)
                             .glassCapsule(tint: (store.state.bag[c.berry] ?? 0) >= 2 ? Color(hex: c.hex) : nil, interactive: true)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                 }
             }
             HStack {
@@ -115,7 +115,7 @@ struct ContestHallView: View {
                     Text("Blend").font(.rounded(13, .heavy)).foregroundStyle(.white)
                         .padding(.horizontal, 12).padding(.vertical, 6).glassCapsule(interactive: true)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
             }
         }
         .padding(14)
@@ -157,7 +157,7 @@ struct ContestHallView: View {
                         Image(systemName: "fork.knife").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
                             .frame(width: 30, height: 30).glassCircle()
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .accessibilityLabel("Feed a \(c.blockName)")
                 }
             }
@@ -171,7 +171,7 @@ struct ContestHallView: View {
                     Label("Rainbow", systemImage: "rainbow").font(.rounded(12, .heavy)).foregroundStyle(.white)
                         .padding(.horizontal, 10).padding(.vertical, 5).glassCapsule(interactive: true)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
             }
             let ribbons = store.state.contests.ribbons(mon.id)
             if !ribbons.isEmpty {
@@ -208,7 +208,7 @@ struct ContestHallView: View {
                     .frame(maxWidth: .infinity).frame(height: 48)
                     .glassCapsule(tint: rank.rawValue <= top.rawValue ? Color(hex: category.hex) : nil, interactive: true)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
         }
         .padding(14)
         .glassCard(22)
@@ -306,7 +306,7 @@ private struct ContestStage: View {
                                 .frame(maxWidth: .infinity).frame(height: 56)
                                 .glassCapsule(tint: Color(hex: cat.hex), interactive: true)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.press)
                         }
                     }
                 } else if round == 4 {
@@ -316,7 +316,7 @@ private struct ContestStage: View {
                         Text("Done").font(.rounded(17, .heavy)).foregroundStyle(.white)
                             .frame(maxWidth: .infinity).frame(height: 50).glassCapsule(tint: Theme.teal, interactive: true)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                 }
             }
             .padding()

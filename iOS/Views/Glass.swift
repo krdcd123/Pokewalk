@@ -68,8 +68,10 @@ extension View {
 
     @ViewBuilder func glassCapsule(tint: Color? = nil, interactive: Bool = false) -> some View {
         if #available(iOS 26.0, *) {
+            // (Not Apple's .interactive() glass: inside a Button it sometimes swallowed the first tap.
+            //  Buttons get their press bounce from PressButtonStyle instead.)
             let base: Glass = tint.map { .regular.tint($0.opacity(0.55)) } ?? .regular
-            self.glassEffect(interactive ? base.interactive() : base, in: Capsule())
+            self.glassEffect(base, in: Capsule())
         } else {
             self.background((tint ?? .white).opacity(tint == nil ? 0.1 : 0.45), in: Capsule())
                 .background(.ultraThinMaterial, in: Capsule())
@@ -80,7 +82,7 @@ extension View {
     @ViewBuilder func glassCircle(tint: Color? = nil, interactive: Bool = true) -> some View {
         if #available(iOS 26.0, *) {
             let base: Glass = tint.map { .regular.tint($0.opacity(0.6)) } ?? .regular
-            self.glassEffect(interactive ? base.interactive() : base, in: Circle())
+            self.glassEffect(base, in: Circle())
         } else {
             self.background((tint ?? .white).opacity(tint == nil ? 0.1 : 0.5), in: Circle())
                 .background(.ultraThinMaterial, in: Circle())
@@ -101,6 +103,21 @@ extension View {
     }
 }
 
+/// Buttons: plain look, plus a quick squish when pressed (the bounce Liquid Glass used to give them, without
+/// its habit of eating taps).
+struct PressButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .brightness(configuration.isPressed ? 0.06 : 0)
+            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == PressButtonStyle {
+    static var press: PressButtonStyle { PressButtonStyle() }
+}
+
 /// Prominent glass button (teal tinted), e.g. "OK", "Start walking".
 struct GlassButton: View {
     let title: String
@@ -119,7 +136,7 @@ struct GlassButton: View {
             .contentShape(Capsule())
             .glassCapsule(tint: tint, interactive: true)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
     }
 }
 

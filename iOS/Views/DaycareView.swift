@@ -90,7 +90,7 @@ struct DaycareView: View {
                             .padding(.horizontal, 12).padding(.vertical, 6)
                             .glassCapsule(tint: Theme.teal, interactive: true)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                 }
             }
             HStack(spacing: 12) {
@@ -105,7 +105,7 @@ struct DaycareView: View {
                                 Text("Take back").font(.rounded(12, .heavy)).foregroundStyle(.white)
                                     .padding(.horizontal, 10).padding(.vertical, 5).glassCapsule(interactive: true)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.press)
                         } else {
                             Image(systemName: "questionmark").font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.inkSoft)
                                 .frame(width: 72, height: 72)
@@ -161,7 +161,7 @@ struct DaycareView: View {
                     .padding(.horizontal, 14).frame(height: 54)
                     .glassCapsule(tint: Color(hex: 0xF5A623), interactive: true)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
             }
             if d.basket.isEmpty && d.waiting == nil {
                 Text("Eggs you carry hatch as you walk. Bigger, rarer Pokémon take much longer. A buddy with Flame Body or Magma Armor hatches them twice as fast.")
@@ -231,7 +231,7 @@ struct BuildCard: View {
                                     .frame(maxWidth: .infinity).frame(height: 46)
                                     .glassCapsule(tint: Color(hex: 0xF5A623), interactive: true)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.press)
                         }
                     }
                 }
@@ -270,7 +270,7 @@ struct BuildCard: View {
                             .frame(maxWidth: .infinity).frame(height: 46)
                             .glassCapsule(tint: afford ? Theme.teal : nil, interactive: afford)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .disabled(!afford)
                 }
             } else {
@@ -322,7 +322,7 @@ struct HatchCard: View {
                         .frame(maxWidth: .infinity).frame(height: 48)
                         .glassCapsule(tint: Theme.teal, interactive: true)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
             }
         }
         .padding(22)

@@ -6,6 +6,7 @@ struct GameCornerView: View {
     @EnvironmentObject private var store: GameStore
     @State private var playing = false
     @State private var says: String?
+    @State private var prizeTab = 0          // 0 Pokémon, 1 items
 
     var body: some View {
         let g = store.state.gameCorner
@@ -47,7 +48,7 @@ struct GameCornerView: View {
                             .frame(maxWidth: .infinity).padding(.vertical, 12)
                             .glassCapsule(tint: Color(hex: 0x4CAF50), interactive: true)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .disabled(store.state.buddy == nil)
                 }
                 .padding(14)
@@ -61,7 +62,13 @@ struct GameCornerView: View {
                 // Prize counter
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Prize counter").font(.rounded(16, .heavy)).foregroundStyle(.white)
-                    ForEach(GameCornerRules.prizes) { p in
+                    Picker("Prizes", selection: $prizeTab) {
+                        Label("Pokémon", systemImage: "pawprint.fill").tag(0)
+                        Label("Items", systemImage: "bag.fill").tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: prizeTab) { _, _ in SoundKit.shared.play(.select) }
+                    ForEach(GameCornerRules.prizes.filter { ($0.speciesID != nil) == (prizeTab == 0) }) { p in
                         let afford = g.coins >= p.price
                         HStack(spacing: 12) {
                             Group {
@@ -85,7 +92,7 @@ struct GameCornerView: View {
                                     .padding(.horizontal, 10).padding(.vertical, 7)
                                     .background(afford ? Color(hex: 0xC9962A).opacity(0.9) : .white.opacity(0.1), in: Capsule())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.press)
                             .disabled(!afford)
                         }
                     }
@@ -221,7 +228,7 @@ struct PokeJumpView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            AppBackground()
             VStack(spacing: 14) {
                 // the GBA screen, scaled up crisply
                 GeometryReader { geo in
@@ -300,7 +307,7 @@ struct PokeJumpView: View {
                     Text("Done").font(.rounded(16, .heavy)).foregroundStyle(.white)
                         .frame(maxWidth: .infinity).padding(.vertical, 12).glassCapsule(interactive: true)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
             }
         }
         .padding(22)

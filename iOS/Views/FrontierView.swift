@@ -131,7 +131,7 @@ struct FrontierView: View {
                                 .padding(.horizontal, 14).padding(.vertical, 8)
                                 .glassCapsule(tint: .orange, interactive: true)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.press)
                     }
                 }
             }
@@ -606,7 +606,7 @@ struct BattleView: View {
                     .frame(maxWidth: .infinity).frame(height: 52)
                     .glassCapsule(tint: outcome ? Color(hex: 0xF5A623) : nil, interactive: true)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
         } else if mine.indices.contains(me), foes.indices.contains(foe) {
             let my = mine[me]
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
@@ -622,7 +622,7 @@ struct BattleView: View {
                             .frame(maxWidth: .infinity).frame(height: 50)
                             .glassCapsule(tint: Color(hex: m.type.hex), interactive: true)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.press)
                         .disabled(busy || !my.canSelect(i))
                         .opacity(busy || !my.canSelect(i) ? 0.55 : 1)
                     }
@@ -633,7 +633,7 @@ struct BattleView: View {
                             .frame(maxWidth: .infinity).frame(height: 50)
                             .glassCapsule(tint: Color(hex: PokeType.normal.hex), interactive: true)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .disabled(busy)
                 }
             }
@@ -660,14 +660,14 @@ struct BattleView: View {
                         .frame(maxWidth: .infinity).frame(height: 46)
                         .glassCapsule(tint: Color(hex: 0xF5C542), interactive: true)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .disabled(busy || mine.filter { !$0.fainted }.count < 2 || cantEscape)
                 Button { Task { await forfeit() } } label: {
                     Label("Give up", systemImage: "flag.fill").font(.rounded(15, .heavy)).foregroundStyle(.white)
                         .frame(maxWidth: .infinity).frame(height: 46)
                         .glassCapsule(tint: Color(hex: 0xE5484D), interactive: true)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .disabled(busy)
             }
         }

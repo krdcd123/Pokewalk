@@ -137,7 +137,7 @@ private struct PartyBox: View {
             .contentShape(RoundedRectangle(cornerRadius: 24))
             .glassCard(24, tint: tint)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
     }
 
     @ViewBuilder private var held: some View {
@@ -152,7 +152,7 @@ private struct PartyBox: View {
                         .background(Theme.teal.opacity(0.8), in: Capsule())
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
             }
         } else {
             HStack(spacing: 4) {
