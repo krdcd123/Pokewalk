@@ -10,7 +10,8 @@ final class SoundKit: ObservableObject {
 
     enum Effect: String, CaseIterable, Identifiable {
         case select, menuOpen, openPC, closePC, dexOpen, trainerCard,
-             ballThrow, ballOpen, ballBounce, ballShake, ballClick, ballCatch, runAway, shiny, useItem
+             ballThrow, ballOpen, ballBounce, ballShake, ballClick, ballCatch, runAway, shiny, useItem,
+             jumpHop, jumpFail, jumpBonus, coins
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -29,6 +30,10 @@ final class SoundKit: ObservableObject {
             case .ballOpen: return "Ball opens (summary)"
             case .shiny: return "Shiny sparkle"
             case .useItem: return "Item used"
+            case .jumpHop: return "Pokémon Jump: hop"
+            case .jumpFail: return "Pokémon Jump: caught by the vine"
+            case .jumpBonus: return "Pokémon Jump: bonus"
+            case .coins: return "Game Corner coins"
             }
         }
     }
@@ -298,6 +303,10 @@ private enum Synth {
         case .ballOpen:    notes = (0..<8).map { (600 + Double($0) * 180, 0.025) }; noise = true
         case .shiny:       notes = [(2637, 0.05), (3136, 0.05), (3951, 0.05), (0, 0.03), (3951, 0.08)]; duty = 0.125
         case .useItem:     notes = [(1319, 0.06), (1568, 0.06), (2093, 0.1)]
+        case .jumpHop:     notes = (0..<5).map { (520 + Double($0) * 140, 0.018) }; duty = 0.25
+        case .jumpFail:    notes = [(392, 0.08), (0, 0.02), (311, 0.08), (0, 0.02), (247, 0.16)]; duty = 0.25
+        case .jumpBonus:   notes = [(1568, 0.05), (2093, 0.05), (2637, 0.05), (3136, 0.1)]; duty = 0.125
+        case .coins:       notes = [(1976, 0.04), (2637, 0.04), (0, 0.02), (1976, 0.04), (2637, 0.08)]; duty = 0.125
         }
         let rate = 22_050.0
         var samples: [Int16] = []

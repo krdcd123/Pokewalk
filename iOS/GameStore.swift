@@ -1270,6 +1270,27 @@ final class GameStore: ObservableObject {
         return true
     }
 
+    // MARK: Game Corner
+
+    /// A finished Pokémon Jump game: pays coins for the score (and milestone bonuses).
+    func finishPokeJump(score: Int, jumps: Int) -> (coins: Int, bonus: Int, record: Bool) {
+        var r = (coins: 0, bonus: 0, record: false)
+        mutate { r = GameCornerRules.finish(score: score, jumps: jumps, in: &$0) }
+        return r
+    }
+
+    func exchangePrize(_ p: GameCornerRules.Prize) -> Bool {
+        var ok = false
+        mutate { s in
+            let trainer = s.trainer, settings = s.settings
+            ok = GameCornerRules.exchange(p, in: &s) { sp, lv in
+                GameRules.makePokemon(species: sp, level: lv, ball: .poke, trainer: trainer, settings: settings,
+                                      location: nil, note: "Game Corner prize")
+            }
+        }
+        return ok
+    }
+
     /// The BP counter: Frontier Battle Points for items and special balls.
     func buyWithBP(_ e: BPShop.Entry, count: Int = 1) -> Bool {
         var ok = false

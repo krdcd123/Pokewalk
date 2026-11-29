@@ -6,6 +6,10 @@ enum WhatsNew {
     struct Note { let build: Int; let items: [String] }
 
     static let notes: [Note] = [
+        Note(build: 217, items: [
+            "New: the Game Corner (Activities) with Pokémon Jump from the Gen 3 games — your buddy jumps the Venusaur's vine with your party. Jump together for NICE, GOOD, GREAT and EXCELLENT bonuses.",
+            "Scores earn Game Corner coins (1 per 50 points, plus big one-off bonuses for new high scores). Spend them at the prize counter on Abra, Clefairy, Pinsir, Dratini, Scyther, Porygon and rare items.",
+        ]),
         Note(build: 216, items: [
             "Places read the signs in your photos — a photo of the \"Hyde Park Winter Wonderland\" arch now names the place Winter Wonderland, even for events that aren't a normal map pin.",
             "Big places you're inside (parks, events, stadiums) count even when their map pin is far from where you stood.",

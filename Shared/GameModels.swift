@@ -327,6 +327,7 @@ struct GameState: Codable {
     var daycare = Daycare()
     var frontier = Frontier()
     var contests = ContestRecord()
+    var gameCorner = GameCorner()
     var stats: [String: Int] = [:]            // running totals for achievements
     var achievementsClaimed: [String] = []
 
@@ -475,6 +476,7 @@ extension GameState {
         daycare = c.value(.daycare, Daycare())
         frontier = c.value(.frontier, Frontier())
         contests = c.value(.contests, ContestRecord())
+        gameCorner = c.value(.gameCorner, GameCorner())
         stats = c.value(.stats, [:])
         achievementsClaimed = c.value(.achievementsClaimed, [])
     }

@@ -3,7 +3,7 @@ import SwiftUI
 /// Garden, Ranch, Daycare and Contest Hall in one place: swap between them with the tabs at the top.
 struct ActivitiesView: View {
     enum Tab: String, CaseIterable, Identifiable {
-        case garden = "Garden", ranch = "Ranch", daycare = "Daycare", contests = "Contests"
+        case garden = "Garden", ranch = "Ranch", daycare = "Daycare", contests = "Contests", gameCorner = "Game Corner"
         var id: String { rawValue }
         var symbol: String {
             switch self {
@@ -11,6 +11,7 @@ struct ActivitiesView: View {
             case .ranch: return "house.lodge.fill"
             case .daycare: return "oval.portrait.fill"
             case .contests: return "rosette"
+            case .gameCorner: return "suit.club.fill"
             }
         }
     }
@@ -45,6 +46,7 @@ struct ActivitiesView: View {
                 case .ranch: RanchView()
                 case .daycare: DaycareView()
                 case .contests: ContestHallView()
+                case .gameCorner: GameCornerView()
                 }
             }
             .frame(maxHeight: .infinity)
