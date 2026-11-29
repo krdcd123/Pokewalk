@@ -75,15 +75,7 @@ extension View {
     @ViewBuilder func glassCapsule(tint: Color? = nil, interactive: Bool = false) -> some View {
         if #available(iOS 26.0, *) {
             let base: Glass = tint.map { .regular.tint($0.opacity(0.55)) } ?? .regular
-            if interactive {
-                // Its own glass group: iOS merges nearby glass into one shape and sends the touch to the
-                // first view in it, which is how buttons lost their first tap.
-                GlassEffectContainer(spacing: 0) {
-                    self.contentShape(Capsule()).glassEffect(base.interactive(), in: Capsule())
-                }
-            } else {
-                self.glassEffect(base, in: Capsule())
-            }
+            self.contentShape(Capsule()).glassEffect(interactive ? base.interactive() : base, in: Capsule())
         } else {
             self.background((tint ?? .white).opacity(tint == nil ? 0.1 : 0.45), in: Capsule())
                 .background(.ultraThinMaterial, in: Capsule())
@@ -94,13 +86,7 @@ extension View {
     @ViewBuilder func glassCircle(tint: Color? = nil, interactive: Bool = true) -> some View {
         if #available(iOS 26.0, *) {
             let base: Glass = tint.map { .regular.tint($0.opacity(0.6)) } ?? .regular
-            if interactive {
-                GlassEffectContainer(spacing: 0) {
-                    self.contentShape(Circle()).glassEffect(base.interactive(), in: Circle())
-                }
-            } else {
-                self.glassEffect(base, in: Circle())
-            }
+            self.contentShape(Circle()).glassEffect(interactive ? base.interactive() : base, in: Circle())
         } else {
             self.background((tint ?? .white).opacity(tint == nil ? 0.1 : 0.5), in: Circle())
                 .background(.ultraThinMaterial, in: Circle())

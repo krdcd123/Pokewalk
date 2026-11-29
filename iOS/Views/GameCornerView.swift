@@ -4,7 +4,8 @@ import QuartzCore
 /// Activities › Game Corner: Pokémon Jump with your buddy, coins for your scores, and the prize counter.
 struct GameCornerView: View {
     @EnvironmentObject private var store: GameStore
-    @State private var playing = false
+    enum Game: String, Identifiable { case jump, hurdle, relay; var id: String { rawValue } }
+    @State private var playing: Game?
     @State private var says: String?
     @State private var prizeTab = 0          // 0 Pokémon, 1 items
 
@@ -38,11 +39,9 @@ struct GameCornerView: View {
                                 .font(.rounded(12, .semibold)).foregroundStyle(Theme.inkSoft)
                         }
                     }
-                    Text("Tap as the vine comes round. Each jump is +10 — jump at the same moment as your teammates for NICE +50, GOOD +100, GREAT +200 and EXCELLENT +500. One slip and it's over. 1 coin per 50 points, plus big coin bonuses the first time your high score passes 1,000, 2,500, 5,000, 10,000 and 20,000.")
-                        .font(.rounded(12, .medium)).foregroundStyle(Theme.inkSoft)
                     Button {
                         SoundKit.shared.play(.menuOpen)
-                        playing = true
+                        playing = .jump
                     } label: {
                         Label("Play", systemImage: "play.fill").font(.rounded(17, .heavy)).foregroundStyle(.white)
                             .frame(maxWidth: .infinity).padding(.vertical, 12)
@@ -53,6 +52,13 @@ struct GameCornerView: View {
                 }
                 .padding(14)
                 .glassCard(22)
+
+                raceCard(.hurdle, title: "Hurdle Dash", symbol: "figure.run",
+                         line: g.hurdleBest > 0 ? String(format: "Best team time %.2f s · %d wins", g.hurdleBest, g.hurdleWins) : "Race three rival teams over the hurdles",
+                         tint: Color(hex: 0xE8504A))
+                raceCard(.relay, title: "Relay Run", symbol: "arrow.triangle.2.circlepath",
+                         line: g.relayBest > 0 ? String(format: "Best %.2f laps · %d wins", g.relayBest, g.relayWins) : "Most laps in a minute wins",
+                         tint: Color(hex: 0x3E7BE0))
 
                 if let says {
                     Text(says).font(.rounded(13, .heavy)).foregroundStyle(.yellow).frame(maxWidth: .infinity, alignment: .leading)
@@ -102,13 +108,44 @@ struct GameCornerView: View {
             }
             .padding()
         }
-        .fullScreenCover(isPresented: $playing) {
-            PokeJumpView { result in
+        .fullScreenCover(item: $playing) { game in
+            let finish: (String?) -> Void = { result in
                 if let result { says = result }
-                playing = false
+                playing = nil
+            }
+            Group {
+                switch game {
+                case .jump: PokeJumpView(done: finish)
+                case .hurdle: HurdleDashView(done: finish)
+                case .relay: RelayRunView(done: finish)
+                }
             }
             .environmentObject(store)
         }
+    }
+
+    private func raceCard(_ game: Game, title: String, symbol: String, line: String, tint: Color) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.system(size: 24, weight: .bold)).foregroundStyle(tint)
+                .frame(width: 44, height: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.rounded(18, .black)).foregroundStyle(.white)
+                Text(line).font(.rounded(12, .semibold)).foregroundStyle(Theme.inkSoft)
+            }
+            Spacer()
+            Button {
+                SoundKit.shared.play(.menuOpen)
+                playing = game
+            } label: {
+                Image(systemName: "play.fill").font(.system(size: 16, weight: .heavy)).foregroundStyle(.white)
+                    .frame(width: 52, height: 40)
+                    .glassCapsule(tint: tint, interactive: true)
+            }
+            .buttonStyle(.plain)
+            .disabled(store.state.buddy == nil)
+        }
+        .padding(14)
+        .glassCard(22)
     }
 }
 
@@ -136,7 +173,7 @@ final class PokeJumpEngine: ObservableObject {
     var hitFrame: Int?
 
     init(buddy: OwnedPokemon, team: [OwnedPokemon]) {
-        func type(_ m: OwnedPokemon) -> PokeJumpGame.JumpType { PokeJumpGame.jumpType(speed: SpeciesData.stats(m.speciesID)[5]) }
+        func type(_ m: OwnedPokemon) -> PokeJumpGame.JumpType { PokeJumpGame.jumpType(species: m.speciesID) }
         game = PokeJumpGame(player: buddy.speciesID, playerType: type(buddy), team: team.map { ($0.speciesID, type($0)) })
         var sh = team.map(\.isShiny)
         sh.insert(buddy.isShiny, at: team.count / 2)
@@ -232,7 +269,7 @@ struct PokeJumpView: View {
 
     var body: some View {
         ZStack {
-            AppBackground()
+            BlurredLocationBackground()
             VStack(spacing: 18) {
                 status
                 // the GBA screen, scaled up crisply

@@ -28,7 +28,7 @@ final class WatchPokeJumpEngine {
         let party = snapshot.party
         let buddy = party.first(where: \.isBuddy) ?? party.first
         let team = party.filter { $0.id != buddy?.id }.prefix(4)
-        func type(_ id: Int) -> PokeJumpGame.JumpType { PokeJumpGame.jumpType(speed: SpeciesData.stats(id)[5]) }
+        func type(_ id: Int) -> PokeJumpGame.JumpType { PokeJumpGame.jumpType(species: id) }
         let me = buddy?.speciesID ?? 25
         game = PokeJumpGame(player: me, playerType: type(me), team: team.map { ($0.speciesID, type($0.speciesID)) })
         var sh = team.map(\.isShiny)

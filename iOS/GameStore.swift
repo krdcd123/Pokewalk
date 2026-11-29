@@ -1273,6 +1273,18 @@ final class GameStore: ObservableObject {
     // MARK: Game Corner
 
     /// A finished Pokémon Jump game: pays coins for the score (and milestone bonuses).
+    func finishHurdleDash(place: Int, time: Double, crashes: Int) -> (coins: Int, record: Bool) {
+        var r = (coins: 0, record: false)
+        mutate { r = PokeathlonRules.finishHurdle(place: place, time: time, crashes: crashes, in: &$0) }
+        return r
+    }
+
+    func finishRelayRun(place: Int, laps: Double) -> (coins: Int, record: Bool) {
+        var r = (coins: 0, record: false)
+        mutate { r = PokeathlonRules.finishRelay(place: place, laps: laps, in: &$0) }
+        return r
+    }
+
     func finishPokeJump(score: Int, jumps: Int) -> (coins: Int, bonus: Int, record: Bool) {
         var r = (coins: 0, bonus: 0, record: false)
         mutate { r = GameCornerRules.finish(score: score, jumps: jumps, in: &$0) }

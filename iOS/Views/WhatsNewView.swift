@@ -6,6 +6,14 @@ enum WhatsNew {
     struct Note { let build: Int; let items: [String] }
 
     static let notes: [Note] = [
+        Note(build: 226, items: [
+            "New in the Game Corner: Hurdle Dash. Tap each of your three Pokémon to clear the hurdles and race three rival teams.",
+            "New in the Game Corner: Relay Run. Rub the screen to run laps, and tag in a teammate before your runner wears out.",
+            "Pokémon Jump: each Pokémon's jump now depends on its weight. Light ones spring up and float down, heavy ones heave up and drop fast.",
+            "Pokémon Jump is played over a blurred view of where you are.",
+            "Smoother scrolling and animations.",
+            "Game Corner prizes are sorted cheapest first, and the Ultra Ball prize is now one ball.",
+        ]),
         Note(build: 224, items: [
             "Buttons keep their Liquid Glass effect and should now work on the first tap, including buttons inside cards.",
         ]),

@@ -14,7 +14,7 @@ struct PokeJumpGame {
     static func stateTimer(_ s: Int) -> Int { (s << 8) | 0xFF }
 
     static let jumpPeak = -30
-    enum JumpType { case normal, fast, slow }
+    enum JumpType: Hashable { case normal, fast, slow, weight(Double) }
     static let jumpOffsets: [JumpType: [Int]] = [
         .normal: [-3, -6, -8, -10, -13, -15, -17, -19, -21, -23, -25, -27, -28, -29, -30, -30, -30,
                   -28, -27, -26, -25, -23, -22, -20, -18, -17, -15, -13, -11, -8, -6, -4, -1],
@@ -36,6 +36,7 @@ struct PokeJumpGame {
         var offset = 0                // pixels above the ground (negative = up)
         var hit = false
         var plannedJump: Int?         // teammates: the frame they'll jump on
+        var table: [Int] = []         // this Pokémon's jump arc, frame by frame (from its weight)
     }
 
     enum Event: Equatable {
@@ -75,6 +76,7 @@ struct PokeJumpGame {
         var list = team.prefix(4).map { Jumper(speciesID: $0.0, type: $0.1, isPlayer: false) }
         // your buddy in the middle, like the 5-player line-up
         list.insert(Jumper(speciesID: speciesID, type: playerType, isPlayer: true), at: list.count / 2)
+        for i in list.indices { list[i].table = Self.arc(list[i].type) }
         jumpers = list
         atPeakSnapshot = Array(repeating: false, count: list.count)
         bonusSnapshot = atPeakSnapshot
@@ -229,7 +231,7 @@ struct PokeJumpGame {
     private mutating func updateJump(_ i: Int) {
         let idx = vineTimer - jumpers[i].jumpStart
         guard idx >= 4 else { return }
-        let table = Self.jumpOffsets[jumpers[i].type]!
+        let table = jumpers[i].table
         let o = idx - 4 < table.count ? table[idx - 4] : 0
         jumpers[i].offset = o
         if o == 0 { jumpers[i].jumping = false }
@@ -240,6 +242,26 @@ struct PokeJumpGame {
 
     /// How a species jumps (Pokémon Jump gave each one a jump style; here it comes from its Speed).
     static func jumpType(speed: Int) -> JumpType { speed >= 80 ? .fast : speed <= 45 ? .slow : .normal }
+
+    /// How a species jumps, from its weight: light Pokémon spring up fast and float down slowly,
+    /// heavy ones heave themselves up and drop like a stone.
+    static func jumpType(species id: Int) -> JumpType { .weight(MoveData.weight(id)) }
+
+    /// The frame-by-frame jump arc (pixels above the ground, negative = up) for a jump style.
+    static func arc(_ type: JumpType) -> [Int] {
+        guard case .weight(let kg) = type else { return jumpOffsets[type] ?? jumpOffsets[.normal]! }
+        // 0 = feather-light (≤1 kg), 1 = very heavy (≥400 kg), on a log scale
+        let t = min(1, max(0, log10(max(kg, 0.1)) / log10(400)))
+        let rise = Int((12 + 6 * t).rounded())          // 12 … 18 frames up
+        let hang = Int((5 - 4 * t).rounded())           // 5 … 1 frames at the top
+        let fall = Int((19 - 8 * t).rounded())          // 19 … 11 frames down
+        var a: [Int] = []
+        for k in 1...rise { a.append(-max(1, Int((30 * sin(Double.pi / 2 * Double(k) / Double(rise))).rounded()))) }
+        a += Array(repeating: jumpPeak, count: hang)
+        for k in 1..<fall { a.append(-max(1, Int((30 * cos(Double.pi / 2 * Double(k) / Double(fall))).rounded()))) }
+        a.append(-1)
+        return a
+    }
 }
 
 // MARK: - Game Corner (coins, high scores, prizes)
@@ -252,6 +274,10 @@ struct GameCorner: Codable, Equatable, Hashable {
     var plays = 0
     var milestones: [Int] = []        // high-score milestones already paid out
     var prizes: [String] = []         // prize ids you've exchanged (for stats)
+    var hurdleBest = 0.0              // Hurdle Dash: best team time in seconds (0 = not played)
+    var hurdleWins = 0
+    var relayBest = 0.0               // Relay Run: most laps
+    var relayWins = 0
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -259,6 +285,7 @@ struct GameCorner: Codable, Equatable, Hashable {
         func v<T: Decodable>(_ k: CodingKeys, _ d: T) -> T { (try? c.decodeIfPresent(T.self, forKey: k)) ?? d }
         coins = v(.coins, 0); coinsEarned = v(.coinsEarned, 0); highScore = v(.highScore, 0)
         bestJumps = v(.bestJumps, 0); plays = v(.plays, 0); milestones = v(.milestones, []); prizes = v(.prizes, [])
+        hurdleBest = v(.hurdleBest, 0); hurdleWins = v(.hurdleWins, 0); relayBest = v(.relayBest, 0); relayWins = v(.relayWins, 0)
     }
 }
 
@@ -290,7 +317,7 @@ enum GameCornerRules {
         .init(id: "scyther", name: "Scyther", price: 2_500, speciesID: 123, level: 25, item: nil, ball: nil, count: 1, note: "Bug/Flying · lightning fast"),
         .init(id: "porygon", name: "Porygon", price: 4_000, speciesID: 137, level: 26, item: nil, ball: nil, count: 1, note: "Normal · the Game Corner's rarest prize"),
         .init(id: "rare-candy", name: "Rare Candy", price: 100, speciesID: nil, level: 0, item: "rare-candy", ball: nil, count: 1, note: "Raises a Pokémon by one level"),
-        .init(id: "ultra-ball", name: "Ultra Ball ×3", price: 60, speciesID: nil, level: 0, item: nil, ball: .ultra, count: 3, note: "2× catch rate"),
+        .init(id: "ultra-ball", name: "Ultra Ball", price: 60, speciesID: nil, level: 0, item: nil, ball: .ultra, count: 1, note: "2× catch rate"),
         .init(id: "amulet-coin", name: "Amulet Coin", price: 800, speciesID: nil, level: 0, item: "amulet-coin", ball: nil, count: 1, note: "Doubles prize money"),
         .init(id: "lucky-egg", name: "Lucky Egg", price: 1_200, speciesID: nil, level: 0, item: "lucky-egg", ball: nil, count: 1, note: "More experience"),
         .init(id: "master-ball", name: "Master Ball", price: 3_000, speciesID: nil, level: 0, item: nil, ball: .master, count: 1, note: "Catches without fail"),
