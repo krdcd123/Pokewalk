@@ -408,4 +408,3 @@ struct SkyHopView: View {
         }
     }
 }
-EOF
