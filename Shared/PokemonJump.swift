@@ -276,11 +276,8 @@ struct GameCorner: Codable, Equatable, Hashable {
     var prizes: [String] = []         // prize ids you've exchanged (for stats)
     var hurdleBest = 0.0              // Hurdle Dash: best team time in seconds (0 = not played)
     var hurdleWins = 0
-    /// Shiny hunting at the prize counter: soft resets in the current hunt, shinies found, and how many
-    /// resets the last shiny took — per prize.
-    var prizeResets: [String: Int] = [:]
-    var prizeShinies: [String: Int] = [:]
-    var prizeLastShinyAfter: [String: Int] = [:]
+    /// How many times each prize has been bought (for shiny hunting: you check the PC yourself).
+    var prizeBought: [String: Int] = [:]
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -289,7 +286,7 @@ struct GameCorner: Codable, Equatable, Hashable {
         coins = v(.coins, 0); coinsEarned = v(.coinsEarned, 0); highScore = v(.highScore, 0)
         bestJumps = v(.bestJumps, 0); plays = v(.plays, 0); milestones = v(.milestones, []); prizes = v(.prizes, [])
         hurdleBest = v(.hurdleBest, 0); hurdleWins = v(.hurdleWins, 0)
-        prizeResets = v(.prizeResets, [:]); prizeShinies = v(.prizeShinies, [:]); prizeLastShinyAfter = v(.prizeLastShinyAfter, [:])
+        prizeBought = v(.prizeBought, [:])
     }
 }
 
@@ -348,7 +345,8 @@ enum GameCornerRules {
         return (coins, bonus, record, jumpRecord)
     }
 
-    /// Buys a prize. For a Pokémon, returns it (it may be shiny — see `softReset`).
+    /// Buys a prize, full price every time. A Pokémon goes straight to the PC (it may be shiny — no telling
+    /// until you look, like buying from the Celadon prize counter).
     static func exchange(_ p: Prize, in s: inout GameState, makeMon: (Int, Int) -> OwnedPokemon) -> (ok: Bool, mon: OwnedPokemon?) {
         guard s.gameCorner.coins >= p.price else { return (false, nil) }
         s.gameCorner.coins -= p.price
@@ -356,28 +354,21 @@ enum GameCornerRules {
         var got: OwnedPokemon?
         if let sp = p.speciesID {
             let mon = makeMon(sp, p.level)
-            GameRules.store(mon, in: &s)
-            got = mon
-            if mon.isShiny {
-                s.gameCorner.prizeShinies[p.id, default: 0] += 1
-                s.gameCorner.prizeLastShinyAfter[p.id] = s.gameCorner.prizeResets[p.id, default: 0]
-                s.gameCorner.prizeResets[p.id] = 0
+            if let b = s.boxes.indices.first(where: { !s.boxes[$0].isFull }),
+               let i = s.boxes[b].slots.firstIndex(where: { $0 == nil }) {
+                s.pokemon.append(mon)
+                s.dexSeen.insert(sp)
+                s.dexCaught.insert(sp)
+                s.boxes[b].slots[i] = mon.id
+            } else {
+                GameRules.store(mon, in: &s)
             }
+            s.gameCorner.prizeBought[p.id, default: 0] += 1
+            got = mon
         }
         if let k = p.item { s.bag[k, default: 0] += p.count }
         if let b = p.ball { s.balls[b, default: 0] += p.count }
         return (true, got)
     }
 
-    /// Shiny hunting, Gen 3 style: "reset" a prize Pokémon you just got — it's as if you never exchanged
-    /// for it (coins back, Pokémon gone) and the hunt counter goes up.
-    static func softReset(_ p: Prize, mon id: UUID, in s: inout GameState) -> Bool {
-        guard s.buddyID != id, s.pokemon.contains(where: { $0.id == id }) else { return false }
-        GameRules.release(id, in: &s)
-        guard !s.pokemon.contains(where: { $0.id == id }) else { return false }
-        s.gameCorner.coins = min(99_999, s.gameCorner.coins + p.price)
-        if let i = s.gameCorner.prizes.lastIndex(of: p.id) { s.gameCorner.prizes.remove(at: i) }
-        s.gameCorner.prizeResets[p.id, default: 0] += 1
-        return true
-    }
 }

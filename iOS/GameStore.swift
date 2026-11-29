@@ -1313,12 +1313,6 @@ final class GameStore: ObservableObject {
         return r
     }
 
-    /// Takes back a prize Pokémon you just got (coins refunded) — for shiny hunting.
-    func softResetPrize(_ p: GameCornerRules.Prize, mon id: UUID) -> Bool {
-        var ok = false
-        mutate { ok = GameCornerRules.softReset(p, mon: id, in: &$0) }
-        return ok
-    }
 
     /// The BP counter: Frontier Battle Points for items and special balls.
     func buyWithBP(_ e: BPShop.Entry, count: Int = 1) -> Bool {

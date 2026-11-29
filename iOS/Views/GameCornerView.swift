@@ -6,7 +6,6 @@ struct GameCornerView: View {
     @EnvironmentObject private var store: GameStore
     enum Game: String, Identifiable { case jump, hurdle; var id: String { rawValue } }
     @State private var playing: Game?
-    @State private var reveal: PrizeReveal?
     @State private var says: String?
     @State private var prizeTab = 0          // 0 Pokémon, 1 items
 
@@ -83,8 +82,8 @@ struct GameCornerView: View {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(p.name + (p.speciesID != nil ? " · Lv. \(p.level)" : "")).font(.rounded(15, .heavy)).foregroundStyle(.white)
                                 Text(p.note).font(.rounded(11)).foregroundStyle(Theme.inkSoft)
-                                if p.speciesID != nil, (g.prizeResets[p.id] ?? 0) > 0 || (g.prizeShinies[p.id] ?? 0) > 0 {
-                                    Text(huntLine(p, g)).font(.rounded(11, .heavy)).foregroundStyle(Color(hex: 0xF5C542))
+                                if p.speciesID != nil, let n = g.prizeBought[p.id], n > 0 {
+                                    Text("Bought \(n)×").font(.rounded(11, .heavy)).foregroundStyle(Color(hex: 0xF5C542))
                                 }
                             }
                             Spacer()
@@ -93,8 +92,7 @@ struct GameCornerView: View {
                                 if r.ok {
                                     SoundKit.shared.play(.coins)
                                     UINotificationFeedbackGenerator().notificationOccurred(.success)
-                                    if let mon = r.mon { reveal = PrizeReveal(prize: p, mon: mon) }
-                                    else { says = "Got \(p.name)!" }
+                                    says = r.mon != nil ? "\(p.name) was sent to your PC." : "Got \(p.name)!"
                                 }
                             } label: {
                                 Text("\(p.price)").font(.rounded(13, .heavy)).foregroundStyle(.white)
@@ -111,16 +109,6 @@ struct GameCornerView: View {
             }
             .padding()
         }
-        .sheet(item: $reveal) { r in
-            PrizeRevealView(reveal: r) { next in reveal = next } done: { kept in
-                reveal = nil
-                if let kept { says = kept.isShiny ? "A shiny \(kept.name) joined your team!" : "\(kept.name) joined your team!" }
-            }
-            .environmentObject(store)
-            .presentationDetents([.medium])
-            .presentationBackground(.ultraThinMaterial)
-            .interactiveDismissDisabled()
-        }
         .fullScreenCover(item: $playing) { game in
             let finish: (String?) -> Void = { result in
                 if let result { says = result }
@@ -134,13 +122,6 @@ struct GameCornerView: View {
             }
             .environmentObject(store)
         }
-    }
-
-    private func huntLine(_ p: GameCornerRules.Prize, _ g: GameCorner) -> String {
-        var parts: [String] = []
-        if let r = g.prizeResets[p.id], r > 0 { parts.append("Hunt: \(r) reset\(r == 1 ? "" : "s")") }
-        if let n = g.prizeShinies[p.id], n > 0 { parts.append("✨ \(n) shiny" + (g.prizeLastShinyAfter[p.id].map { " (last after \($0))" } ?? "")) }
-        return parts.joined(separator: " · ")
     }
 
     private func raceCard(_ game: Game, title: String, species: Int, line: String, tint: Color) -> some View {
@@ -479,85 +460,5 @@ struct Gen3IconView: View {
             }
         }
         .task { frames = await Gen3Icons.frames(species) }
-    }
-}
-
-// MARK: - Prize reveal + soft resets (shiny hunting)
-
-struct PrizeReveal: Identifiable {
-    var id: String { prize.id }          // same id across soft resets: the sheet stays up and just updates
-    let prize: GameCornerRules.Prize
-    let mon: OwnedPokemon
-}
-
-/// What you got from the prize counter. Not shiny? Soft reset: coins back, try again — like resetting the
-/// game in front of the Game Corner counter.
-struct PrizeRevealView: View {
-    @EnvironmentObject private var store: GameStore
-    let reveal: PrizeReveal
-    let next: (PrizeReveal) -> Void
-    let done: (OwnedPokemon?) -> Void
-    @State private var resetting = false
-
-    private var resets: Int { store.state.gameCorner.prizeResets[reveal.prize.id] ?? 0 }
-
-    var body: some View {
-        VStack(spacing: 12) {
-            ZStack {
-                AnimatedSprite(speciesID: reveal.mon.speciesID, shiny: reveal.mon.isShiny)
-                    .frame(width: 140, height: 140)
-                    .opacity(resetting ? 0 : 1)
-                if reveal.mon.isShiny { ShinySparkles(start: .now, radius: 80).id(reveal.mon.id) }
-            }
-            .frame(height: 150)
-            Text(reveal.mon.isShiny ? "It's a shiny \(reveal.mon.name)!" : reveal.mon.name)
-                .font(.rounded(22, .black)).foregroundStyle(reveal.mon.isShiny ? Color(hex: 0xF5C542) : .white)
-            Text("Lv. \(reveal.mon.level) · \(reveal.mon.nature.capitalized) nature")
-                .font(.rounded(13, .semibold)).foregroundStyle(Theme.inkSoft)
-            Text(reveal.mon.isShiny
-                 ? "Found after \(store.state.gameCorner.prizeLastShinyAfter[reveal.prize.id] ?? 0) soft resets"
-                 : "Soft resets this hunt: \(resets) · shiny odds 1 in \(store.state.settings.shinyOdds)")
-                .font(.rounded(13, .heavy)).foregroundStyle(.white.opacity(0.8))
-            HStack(spacing: 10) {
-                if !reveal.mon.isShiny {
-                    Button(action: softReset) {
-                        Label("Soft reset", systemImage: "arrow.counterclockwise")
-                            .font(.rounded(16, .heavy)).foregroundStyle(.white)
-                            .frame(maxWidth: .infinity).padding(.vertical, 13)
-                            .glassCapsule(tint: Color(hex: 0xC9962A), interactive: true)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(resetting)
-                }
-                Button { done(reveal.mon) } label: {
-                    Text("Keep").font(.rounded(16, .heavy)).foregroundStyle(.white)
-                        .frame(maxWidth: .infinity).padding(.vertical, 13)
-                        .glassCapsule(tint: reveal.mon.isShiny ? Theme.teal : nil, interactive: true)
-                }
-                .buttonStyle(.plain)
-                .disabled(resetting)
-            }
-            Text(reveal.mon.isShiny ? "" : "Soft reset gives your coins back and swaps this one for a new roll.")
-                .font(.rounded(11)).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.center)
-        }
-        .padding(22)
-        .onChange(of: reveal.mon.id) { _, _ in
-            withAnimation(.easeIn(duration: 0.2)) { resetting = false }
-            if reveal.mon.isShiny { SoundKit.shared.play(.shiny); UINotificationFeedbackGenerator().notificationOccurred(.success) }
-        }
-        .onAppear {
-            if reveal.mon.isShiny { SoundKit.shared.play(.shiny); UINotificationFeedbackGenerator().notificationOccurred(.success) }
-        }
-    }
-
-    private func softReset() {
-        SoundKit.shared.play(.select)
-        withAnimation(.easeOut(duration: 0.2)) { resetting = true }
-        guard store.softResetPrize(reveal.prize, mon: reveal.mon.id) else { resetting = false; return }
-        Task {
-            try? await Task.sleep(for: .milliseconds(350))
-            let r = store.exchangePrize(reveal.prize)
-            if r.ok, let mon = r.mon { next(PrizeReveal(prize: reveal.prize, mon: mon)) } else { done(nil) }
-        }
     }
 }
