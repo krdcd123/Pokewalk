@@ -29,6 +29,7 @@ struct DaycareView: View {
             if egg == nil { egg = await PretFiles.egg() }
             if let p = store.finishDaycareProjectIfDone() { celebrate(p) }
         }
+        .pickerCover(picking)
         .sheet(isPresented: $picking) {
             WorkerPicker(forDaycare: true) { id in store.leaveAtDaycare(id); SoundKit.shared.play(.select) }
                 .presentationDetents([.medium, .large])

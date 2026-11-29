@@ -39,6 +39,7 @@ struct GardenView: View {
             }
             .presentationDetents([.medium])
         }
+        .pickerCover(addingWorker)
         .sheet(isPresented: $addingWorker) {
             WorkerPicker { id in store.addGardenWorker(id); SoundKit.shared.play(.select) }
                 .presentationDetents([.medium, .large])
@@ -665,59 +666,169 @@ private struct PlantPicker: View {
     }
 }
 
+/// Pick a boxed Pokémon to work in the Garden / Ranch / Daycare. With lots of Pokémon a single long list
+/// gets unwieldy, so: a search box, chips to show one job (or trait, or gender) at a time with counts, the list
+/// split into sections, and a choice of sort order.
 struct WorkerPicker: View {
     var forRanch = false
     var forDaycare = false
     let choose: (UUID) -> Void
     @EnvironmentObject private var store: GameStore
     @Environment(\.dismiss) private var dismiss
+    @State private var search = ""
+    @State private var group: String?            // selected chip (nil = all)
+    @AppStorage("workerPickerSort") private var sort = 0     // 0 level, 1 Dex No., 2 name
+
+    private struct WorkerGroup: Identifiable { let id: String; let name: String; let symbol: String; let colour: Color; var mons: [OwnedPokemon] }
+
+    private func groupOf(_ mon: OwnedPokemon) -> (id: String, name: String, symbol: String, colour: Color) {
+        if forRanch {
+            let j = RanchJob.of(mon.species.types[0])
+            return (j.rawValue, j.name, j.symbol, Theme.tealDark)
+        }
+        if forDaycare {
+            switch mon.gender {
+            case .male: return ("m", "Male", "person.fill", .blue)
+            case .female: return ("f", "Female", "person.fill", .pink)
+            default: return ("x", "Genderless", "circle.dashed", Theme.inkSoft)
+            }
+        }
+        let t = GardenTrait.of(mon.species.types[0])
+        return (t.rawValue, t.name, t.symbol, Color(hex: t.hex))
+    }
+
+    private func sorted(_ m: [OwnedPokemon]) -> [OwnedPokemon] {
+        switch sort {
+        case 1: return m.sorted { ($0.speciesID, -$0.level) < ($1.speciesID, -$1.level) }
+        case 2: return m.sorted { ($0.name.lowercased(), -$0.level) < ($1.name.lowercased(), -$1.level) }
+        default: return m.sorted { ($0.level, -$0.speciesID) > ($1.level, -$1.speciesID) }
+        }
+    }
 
     var body: some View {
         let inBox = store.state.boxedIDs
-        let boxed = store.state.pokemon
-            .filter { inBox.contains($0.id) }
-            .sorted { ($0.species.types.first?.rawValue ?? "", $0.speciesID) < ($1.species.types.first?.rawValue ?? "", $1.speciesID) }
-        NavigationStack {
+        let boxed = store.state.pokemon.filter { inBox.contains($0.id) }
+        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+        let matching = q.isEmpty ? boxed : boxed.filter { $0.name.lowercased().contains(q) || $0.species.name.lowercased().contains(q) }
+        var groups: [WorkerGroup] = []
+        for m in matching {
+            let g = groupOf(m)
+            if let i = groups.firstIndex(where: { $0.id == g.id }) { groups[i].mons.append(m) }
+            else { groups.append(WorkerGroup(id: g.id, name: g.name, symbol: g.symbol, colour: g.colour, mons: [m])) }
+        }
+        groups.sort { $0.name < $1.name }
+        let shown = groups.filter { group == nil || $0.id == group }
+
+        return NavigationStack {
             List {
                 if boxed.isEmpty {
                     Text("No Pokémon in your boxes. Only boxed Pokémon (not your party) can go to work.")
                         .foregroundStyle(.secondary)
-                }
-                ForEach(boxed) { mon in
-                    Button {
-                        choose(mon.id)
-                        dismiss()
-                    } label: {
-                        HStack(spacing: 12) {
-                            LocalIcon(speciesID: mon.speciesID, shiny: mon.isShiny).frame(width: 40, height: 40)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("\(mon.name)  Lv. \(mon.level)").font(.rounded(16, .bold))
-                                HStack(spacing: 6) {
-                                    if forDaycare {
-                                        Text(mon.gender == .male ? "♂" : mon.gender == .female ? "♀" : "Genderless")
-                                            .font(.rounded(12, .heavy)).foregroundStyle(mon.gender == .female ? .pink : .blue)
-                                        Text(SpeciesData.eggGroups(mon.speciesID).contains(15) ? "Can't breed" : "Egg groups: " + SpeciesData.eggGroups(mon.speciesID).map(EggGroups.name).joined(separator: ", "))
-                                            .font(.rounded(12, .bold)).foregroundStyle(Theme.inkSoft)
-                                    } else if forRanch {
-                                        let job = RanchJob.of(mon.species.types[0]), attr = RanchAttribute.of(nature: mon.nature)
-                                        Label(job.name, systemImage: job.symbol).font(.rounded(12, .bold)).foregroundStyle(Theme.tealDark)
-                                        Label(attr.name, systemImage: attr.symbol).font(.rounded(12, .bold)).foregroundStyle(.orange)
-                                    } else {
-                                        ForEach(Array(Set(mon.species.types.map(GardenTrait.of))).sorted { $0.rawValue < $1.rawValue }) { t in
-                                            Label(t.name, systemImage: t.symbol).font(.rounded(12, .bold))
-                                                .foregroundStyle(Color(hex: t.hex))
-                                        }
-                                    }
-                                }
-                            }
+                } else {
+                    // one chip per job/trait, with how many you have of each
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            chip(id: nil, name: "All", symbol: "square.grid.2x2.fill", colour: Theme.teal, count: matching.count)
+                            ForEach(groups) { g in chip(id: g.id, name: g.name, symbol: g.symbol, colour: g.colour, count: g.mons.count) }
                         }
+                        .padding(.horizontal, 2)
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
+                }
+                ForEach(shown) { g in
+                    Section {
+                        ForEach(sorted(g.mons)) { mon in row(mon) }
+                    } header: {
+                        Label("\(g.name) · \(g.mons.count)", systemImage: g.symbol)
+                            .font(.rounded(13, .heavy)).foregroundStyle(g.colour)
+                    }
+                }
+                if !boxed.isEmpty && matching.isEmpty {
+                    Text("No Pokémon called “\(search)” in your boxes.").foregroundStyle(.secondary)
+                }
+            }
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search your boxes")
+            .navigationTitle("Choose a worker")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Picker("Sort by", selection: $sort) {
+                            Label("Level", systemImage: "chart.bar.fill").tag(0)
+                            Label("Dex No.", systemImage: "number").tag(1)
+                            Label("Name", systemImage: "textformat").tag(2)
+                        }
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
                     }
                 }
             }
-            .navigationTitle("Choose a worker")
-            .navigationBarTitleDisplayMode(.inline)
         }
     }
+
+    private func chip(id: String?, name: String, symbol: String, colour: Color, count: Int) -> some View {
+        let on = group == id
+        return Button {
+            withAnimation(.snappy(duration: 0.2)) { group = id }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: symbol).font(.system(size: 12, weight: .bold))
+                Text("\(name) \(count)").font(.rounded(13, .heavy))
+            }
+            .foregroundStyle(on ? .white : colour)
+            .padding(.horizontal, 11).padding(.vertical, 7)
+            .background(Capsule().fill(on ? colour.opacity(0.85) : Color.white.opacity(0.08)))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func row(_ mon: OwnedPokemon) -> some View {
+        Button {
+            choose(mon.id)
+            dismiss()
+        } label: {
+            HStack(spacing: 12) {
+                LocalIcon(speciesID: mon.speciesID, shiny: mon.isShiny).frame(width: 40, height: 40)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("\(mon.name)  Lv. \(mon.level)").font(.rounded(16, .bold))
+                    HStack(spacing: 6) {
+                        if forDaycare {
+                            Text(SpeciesData.eggGroups(mon.speciesID).contains(15) ? "Can't breed" : "Egg groups: " + SpeciesData.eggGroups(mon.speciesID).map(EggGroups.name).joined(separator: ", "))
+                                .font(.rounded(12, .bold)).foregroundStyle(Theme.inkSoft)
+                        } else if forRanch {
+                            let attr = RanchAttribute.of(nature: mon.nature)
+                            Label(attr.name, systemImage: attr.symbol).font(.rounded(12, .bold)).foregroundStyle(.orange)
+                        } else {
+                            ForEach(Array(Set(mon.species.types.map(GardenTrait.of))).sorted { $0.rawValue < $1.rawValue }) { t in
+                                Label(t.name, systemImage: t.symbol).font(.rounded(12, .bold))
+                                    .foregroundStyle(Color(hex: t.hex))
+                            }
+                        }
+                        if mon.isShiny { Image(systemName: "sparkles").font(.system(size: 11, weight: .bold)).foregroundStyle(.yellow) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Behind a worker picker: the screen behind is covered by a still, blurred picture of the map (the same
+/// trick as the menus), so the list reads clearly at full height.
+struct PickerCover: ViewModifier {
+    let showing: Bool
+    func body(content: Content) -> some View {
+        content.overlay {
+            if showing {
+                BlurredMapBackdrop().ignoresSafeArea().transition(.opacity).allowsHitTesting(false)
+            }
+        }
+        .animation(.easeInOut(duration: 0.25), value: showing)
+    }
+}
+
+extension View {
+    func pickerCover(_ showing: Bool) -> some View { modifier(PickerCover(showing: showing)) }
 }
 
 // MARK: - Map timer

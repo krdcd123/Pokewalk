@@ -35,12 +35,26 @@ extension Font {
 struct LocalIcon: View {
     let speciesID: Int
     var shiny = false
+    /// Bumped once a missing icon has been downloaded, so it shows up.
+    @State private var fetched = 0
 
     var body: some View {
+        let _ = fetched
         if let image = Self.image(for: speciesID, shiny: shiny) {
             image.resizable().interpolation(.none).scaledToFit()
         } else {
             Image(systemName: "circle.dashed").resizable().scaledToFit().padding(4).foregroundStyle(.secondary)
+                // not downloaded yet (e.g. a species you've only just got): fetch it now, a few tries
+                .task(id: "\(speciesID)-\(shiny)") {
+                    for attempt in 0..<3 {
+                        if await SharedStore.fetchIcon(speciesID) != nil {
+                            if shiny { _ = await SharedStore.fetchIcon(speciesID, shiny: true) }
+                            fetched += 1
+                            return
+                        }
+                        try? await Task.sleep(for: .seconds(2 * Double(attempt + 1)))
+                    }
+                }
         }
     }
 

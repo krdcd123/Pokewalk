@@ -6,6 +6,11 @@ enum WhatsNew {
     struct Note { let build: Int; let items: [String] }
 
     static let notes: [Note] = [
+        Note(build: 236, items: [
+            "Choosing a worker for the Garden, Ranch or Daycare is easier with lots of Pokémon: search, chips to show one job or trait at a time (with counts), sections, and sorting by level, Dex No. or name.",
+            "The screen behind the worker list is now blurred at any height.",
+            "Pokémon icons that hadn't been downloaded yet now load instead of showing an empty circle.",
+        ]),
         Note(build: 235, items: [
             "Stronger blur behind menus, popups and game backgrounds.",
             "The eye button on the map now shows only the Pokémon you caught today.",

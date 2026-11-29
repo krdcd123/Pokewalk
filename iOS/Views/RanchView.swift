@@ -48,6 +48,7 @@ struct RanchView: View {
         } message: {
             Text("The shift timer will reset and they won't bring anything back from this shift. You can swap Pokémon in or out, then start a fresh shift.")
         }
+        .pickerCover(addingRancher)
         .sheet(isPresented: $addingRancher) {
             WorkerPicker(forRanch: true) { id in store.addRancher(id); SoundKit.shared.play(.select) }
                 .presentationDetents([.medium, .large])
