@@ -4,7 +4,7 @@ import QuartzCore
 /// Activities › Game Corner: Pokémon Jump with your buddy, coins for your scores, and the prize counter.
 struct GameCornerView: View {
     @EnvironmentObject private var store: GameStore
-    enum Game: String, Identifiable { case jump, hurdle, relay; var id: String { rawValue } }
+    enum Game: String, Identifiable { case jump, hurdle, hop; var id: String { rawValue } }
     @State private var playing: Game?
     @State private var says: String?
     @State private var prizeTab = 0          // 0 Pokémon, 1 items
@@ -56,8 +56,8 @@ struct GameCornerView: View {
                 raceCard(.hurdle, title: "Hurdle Dash", symbol: "figure.run",
                          line: g.hurdleBest > 0 ? String(format: "Best team time %.2f s · %d wins", g.hurdleBest, g.hurdleWins) : "Race three rival teams over the hurdles",
                          tint: Color(hex: 0xE8504A))
-                raceCard(.relay, title: "Relay Run", symbol: "arrow.triangle.2.circlepath",
-                         line: g.relayBest > 0 ? String(format: "Best %.2f laps · %d wins", g.relayBest, g.relayWins) : "Most laps in a minute wins",
+                raceCard(.hop, title: "Sky Hop", symbol: "cloud.fill",
+                         line: g.hopBest > 0 ? "Best height \(g.hopBest) · \(g.hopPlays) climbs" : "Bounce your buddy up the Poké Ball tiles",
                          tint: Color(hex: 0x3E7BE0))
 
                 if let says {
@@ -117,7 +117,7 @@ struct GameCornerView: View {
                 switch game {
                 case .jump: PokeJumpView(done: finish)
                 case .hurdle: HurdleDashView(done: finish)
-                case .relay: RelayRunView(done: finish)
+                case .hop: SkyHopView(done: finish)
                 }
             }
             .environmentObject(store)

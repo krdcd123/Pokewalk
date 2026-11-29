@@ -105,6 +105,12 @@ enum RunnerSprites {
     }
 }
 
+/// Where to draw a sprite so it keeps its own proportions: `height` tall, centred on `midX`, standing on `bottom`.
+func spriteRect(_ img: CGImage, height: CGFloat, midX: CGFloat, bottom: CGFloat) -> CGRect {
+    let w = height * CGFloat(img.width) / CGFloat(max(1, img.height))
+    return CGRect(x: midX - w / 2, y: bottom - height, width: w, height: height)
+}
+
 /// The "3, 2, 1, GO!" before a race.
 struct RaceCountdown: View {
     let value: Int
@@ -123,6 +129,7 @@ struct RaceResults: View {
     let lines: [String]
     let coins: Int
     let record: Bool
+    var again: (() -> Void)? = nil
     let done: () -> Void
 
     var body: some View {
@@ -132,11 +139,21 @@ struct RaceResults: View {
             if record { Text("New record!").font(.rounded(16, .black)).foregroundStyle(.yellow) }
             Label("+\(coins) coins", systemImage: "circle.circle.fill")
                 .font(.rounded(17, .heavy)).foregroundStyle(Color(hex: 0xF5C542))
-            Button(action: done) {
-                Text("Done").font(.rounded(16, .heavy)).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity).padding(.vertical, 12).glassCapsule(interactive: true)
+            HStack(spacing: 10) {
+                if let again {
+                    Button(action: again) {
+                        Text("Play again").font(.rounded(16, .heavy)).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity).padding(.vertical, 12)
+                            .glassCapsule(tint: Theme.teal, interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button(action: done) {
+                    Text("Done").font(.rounded(16, .heavy)).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity).padding(.vertical, 12).glassCapsule(interactive: true)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
             .padding(.top, 6)
         }
         .padding(22)
@@ -160,8 +177,8 @@ final class HurdleDashEngine: ObservableObject {
     @Published var phase: Phase = .loading
     @Published private(set) var tick = 0
     private(set) var race: HurdleDash
-    let shinies: [Bool]
-    var sprites: [Int: CGImage] = [:]           // species → icon
+    let team: [OwnedPokemon]
+    private var sprites: [String: CGImage] = [:]
     var flash: [Int: (text: String, at: Double)] = [:]
     var paused = false
     private let ticker = FrameTicker()
@@ -169,14 +186,21 @@ final class HurdleDashEngine: ObservableObject {
     private var lingering = 0.0
 
     init(team: [OwnedPokemon]) {
+        self.team = team
         race = HurdleDash(player: team.map(\.speciesID))
-        shinies = team.map(\.isShiny)
+    }
+
+    private func key(_ i: Int) -> String {
+        let r = race.runners[i]
+        let shiny = r.team == 0 && i < team.count && team[i].isShiny
+        return "\(r.species)\(shiny ? "s" : "")"
     }
 
     func load() async {
-        for (n, r) in race.runners.enumerated() {
-            let shiny = r.team == 0 && n < shinies.count && shinies[n]
-            if let img = await RunnerSprites.icon(r.species, shiny: shiny) { sprites[r.species * 2 + (shiny ? 1 : 0)] = img }
+        for i in race.runners.indices {
+            let r = race.runners[i]
+            let shiny = r.team == 0 && i < team.count && team[i].isShiny
+            if let img = await RunnerSprites.icon(r.species, shiny: shiny) { sprites[key(i)] = img }
         }
         countdown = 3.4
         phase = .countdown(3)
@@ -184,12 +208,8 @@ final class HurdleDashEngine: ObservableObject {
         ticker.start()
     }
 
-    func sprite(_ i: Int) -> CGImage? {
-        let r = race.runners[i]
-        let shiny = r.team == 0 && i < shinies.count && shinies[i]
-        return sprites[r.species * 2 + (shiny ? 1 : 0)]
-    }
-
+    func sprite(_ i: Int) -> CGImage? { sprites[key(i)] }
+    func name(_ i: Int) -> String { i < team.count ? team[i].name : "" }
     func stop() { ticker.stop() }
 
     func tap(lane: Int) {
@@ -218,7 +238,7 @@ final class HurdleDashEngine: ObservableObject {
             for e in race.step(dt) {
                 switch e {
                 case .clear(let i, let combo) where race.runners[i].team == 0:
-                    if combo == HurdleDash.maxCombo { flash[i] = ("MAX SPEED!", race.time) }
+                    if combo == HurdleDash.maxCombo { flash[i] = ("Top speed!", race.time) }
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 case .crash(let i) where race.runners[i].team == 0:
                     flash[i] = ("Crash!", race.time)
@@ -255,37 +275,29 @@ struct HurdleDashView: View {
     var body: some View {
         ZStack {
             BlurredLocationBackground()
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 header
                 standings
-                // your three lanes: tap a lane to make that Pokémon jump
                 VStack(spacing: 8) {
                     ForEach(Array(engine.race.yours.enumerated()), id: \.offset) { lane, i in
-                        Canvas(rendersAsynchronously: false) { ctx, size in drawLane(ctx, size: size, runner: i) }
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 118)
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .contentShape(Rectangle())
-                            .gesture(DragGesture(minimumDistance: 0).onChanged { v in
-                                if v.translation == .zero { engine.tap(lane: lane) }
-                            })
+                        laneView(lane: lane, runner: i)
                     }
                 }
                 .padding(.horizontal, 12)
-                Text("Tap a Pokémon's lane to jump the next hurdle. Tap one the moment it hits a hurdle to save it.")
-                    .font(.rounded(12, .semibold)).foregroundStyle(.white.opacity(0.7))
-                    .multilineTextAlignment(.center).padding(.horizontal, 24)
+                Text("Tap a lane to jump · tap the moment it hits a hurdle to save it")
+                    .font(.rounded(11, .bold)).foregroundStyle(.white.opacity(0.6))
                 Spacer(minLength: 0)
             }
-            .padding(.top, 54)
+            .padding(.top, 52)
 
             if case .countdown(let n) = engine.phase { RaceCountdown(value: n) }
             if engine.phase == .loading { ProgressView().tint(.white) }
             if engine.phase == .finished, let r = result {
                 let place = engine.race.place()
+                let crashes = engine.race.yourCrashes
                 RaceResults(title: ["1st place!", "2nd place", "3rd place", "4th place"][place - 1],
                             lines: [String(format: "Team time %.2f s", engine.race.teamTimes()[0]),
-                                    engine.race.yourCrashes == 0 ? "No crashes! +20 coins" : "\(engine.race.yourCrashes) crash\(engine.race.yourCrashes == 1 ? "" : "es")"],
+                                    crashes == 0 ? "No crashes! +20 coins" : "\(crashes) crash\(crashes == 1 ? "" : "es")"],
                             coins: r.coins, record: r.record) {
                     done("Hurdle Dash: \(["1st", "2nd", "3rd", "4th"][place - 1]) place, +\(r.coins) coins.")
                 }
@@ -308,428 +320,276 @@ struct HurdleDashView: View {
     }
 
     private var header: some View {
-        HStack {
+        HStack(spacing: 12) {
             Button {
                 if engine.phase == .finished { done(nil); return }
                 engine.paused = true
                 askLeave = true
             } label: {
-                Image(systemName: "xmark").font(.system(size: 16, weight: .heavy)).foregroundStyle(.white)
+                Image(systemName: "xmark").font(.system(size: 15, weight: .heavy)).foregroundStyle(.white)
                     .frame(width: 40, height: 40).glassCircle(interactive: true)
             }
             .buttonStyle(.plain)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("HURDLE DASH").font(.rounded(19, .black)).foregroundStyle(.white).tracking(1)
+                Text("Pokéathlon · Speed course").font(.rounded(11, .bold)).foregroundStyle(.white.opacity(0.65))
+            }
             Spacer()
-            Text("Hurdle Dash").font(.rounded(20, .black)).foregroundStyle(.white)
-            Spacer()
-            Text(String(format: "%.1f s", engine.race.time)).font(.system(size: 16, weight: .heavy, design: .monospaced))
-                .foregroundStyle(.white).frame(width: 70, alignment: .trailing)
+            HStack(spacing: 5) {
+                Image(systemName: "stopwatch.fill").font(.system(size: 13, weight: .bold))
+                Text(String(format: "%05.2f", engine.race.time)).font(.system(size: 16, weight: .heavy, design: .monospaced))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            .glassCapsule()
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 14)
     }
 
-    /// Like the DS's top screen: every team's three Pokémon along the course.
+    /// Every team along the course, in race order, like the DS's top screen.
     private var standings: some View {
-        Canvas(rendersAsynchronously: false) { ctx, size in
-            let race = engine.race
-            let rowH = size.height / 4
-            for t in 0..<4 {
-                let y = rowH * (CGFloat(t) + 0.5)
-                let left: CGFloat = 70, right = size.width - 14
-                ctx.fill(Path(roundedRect: CGRect(x: left, y: y - 2, width: right - left, height: 4), cornerRadius: 2),
-                         with: .color(.white.opacity(0.18)))
-                for h in HurdleDash.hurdles {
-                    let x = left + (right - left) * h / HurdleDash.length
-                    ctx.fill(Path(CGRect(x: x - 0.5, y: y - 5, width: 1, height: 10)), with: .color(.white.opacity(0.25)))
+        let race = engine.race
+        let order = (0..<4).sorted { a, b in
+            let pa = race.members(a).reduce(0.0) { $0 + race.runners[$1].x }
+            let pb = race.members(b).reduce(0.0) { $0 + race.runners[$1].x }
+            return pa > pb
+        }
+        return VStack(spacing: 5) {
+            ForEach(Array(order.enumerated()), id: \.element) { pos, t in
+                HStack(spacing: 8) {
+                    Text("\(pos + 1)").font(.rounded(13, .black)).foregroundStyle(.white)
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(Color(hex: AthleteTeams.colours[t])))
+                    Text(t == 0 ? "You" : AthleteTeams.names[t].replacingOccurrences(of: " team", with: ""))
+                        .font(.rounded(12, .heavy)).foregroundStyle(.white)
+                        .frame(width: 48, alignment: .leading)
+                    Canvas { ctx, size in drawStandingRow(ctx, size: size, team: t) }
+                        .frame(height: 26)
                 }
-                ctx.draw(Text(t == 0 ? "You" : AthleteTeams.names[t].replacingOccurrences(of: " team", with: ""))
-                            .font(.rounded(11, .heavy)).foregroundColor(Color(hex: AthleteTeams.colours[t])),
-                         at: CGPoint(x: 8, y: y), anchor: .leading)
-                for i in race.members(t) {
-                    let x = left + (right - left) * race.runners[i].x / HurdleDash.length
-                    if let img = engine.sprite(i) {
-                        ctx.draw(Image(decorative: img, scale: 1).interpolation(.none),
-                                 in: CGRect(x: x - 13, y: y - 17 - race.runners[i].height * 6, width: 26, height: 22))
-                    } else {
-                        ctx.fill(Path(ellipseIn: CGRect(x: x - 4, y: y - 4, width: 8, height: 8)), with: .color(Color(hex: AthleteTeams.colours[t])))
-                    }
-                }
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(t == 0 ? Color.white.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         }
-        .frame(height: 128)
-        .padding(.vertical, 6)
-        .glassCard(18)
+        .padding(8)
+        .glassCard(20)
         .padding(.horizontal, 12)
+        .animation(.spring(duration: 0.35), value: order)
     }
 
-    /// One of your lanes, following its Pokémon (it stays at 28% across while the track scrolls).
+    private func drawStandingRow(_ ctx: GraphicsContext, size: CGSize, team t: Int) {
+        let race = engine.race
+        let y = size.height - 5
+        let left: CGFloat = 8, right = size.width - 8
+        ctx.fill(Path(roundedRect: CGRect(x: left, y: y - 2, width: right - left, height: 4), cornerRadius: 2),
+                 with: .color(.white.opacity(0.18)))
+        for h in HurdleDash.hurdles {
+            let x = left + (right - left) * h / HurdleDash.length
+            ctx.fill(Path(CGRect(x: x - 0.75, y: y - 5, width: 1.5, height: 7)), with: .color(.white.opacity(0.35)))
+        }
+        ctx.fill(Path(CGRect(x: right - 1, y: y - 8, width: 2, height: 10)), with: .color(.white))
+        let col = Color(hex: AthleteTeams.colours[t])
+        for i in race.members(t) {
+            let r = race.runners[i]
+            let x = left + (right - left) * r.x / HurdleDash.length
+            let lift = CGFloat(r.height) * 5
+            if let img = engine.sprite(i) {
+                var c = ctx
+                c.translateBy(x: x, y: 0)
+                c.scaleBy(x: -1, y: 1)
+                c.draw(Image(decorative: img, scale: 1).interpolation(.none),
+                       in: spriteRect(img, height: 24, midX: 0, bottom: y + 2 - lift))
+            } else {
+                ctx.fill(Path(ellipseIn: CGRect(x: x - 4, y: y - 6, width: 8, height: 8)), with: .color(col))
+            }
+        }
+    }
+
+    private func laneView(lane: Int, runner i: Int) -> some View {
+        Canvas(rendersAsynchronously: false) { ctx, size in drawLane(ctx, size: size, runner: i) }
+            .frame(maxWidth: .infinity)
+            .frame(height: 122)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 1))
+            .overlay(alignment: .topLeading) { laneHUD(lane: lane, runner: i) }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                if v.translation == .zero { engine.tap(lane: lane) }
+            })
+    }
+
+    private func laneHUD(lane: Int, runner i: Int) -> some View {
+        let r = engine.race.runners[i]
+        return HStack(spacing: 8) {
+            Text(engine.name(lane)).font(.rounded(12, .heavy)).foregroundStyle(.white)
+                .padding(.horizontal, 9).padding(.vertical, 4)
+                .background(Capsule().fill(.black.opacity(0.35)))
+            HStack(spacing: 3) {
+                ForEach(0..<HurdleDash.maxCombo, id: \.self) { k in
+                    Capsule().fill(k < r.combo ? (r.combo == HurdleDash.maxCombo ? Color(hex: 0xFF3B30) : Color(hex: 0xF5C542)) : .white.opacity(0.25))
+                        .frame(width: 10, height: 5)
+                }
+            }
+            .padding(.horizontal, 7).padding(.vertical, 6)
+            .background(Capsule().fill(.black.opacity(0.35)))
+            Spacer()
+            Text(r.finish.map { String(format: "%.2f s", $0) } ?? String(format: "%.0f m", max(0, HurdleDash.length - r.x)))
+                .font(.system(size: 12, weight: .heavy, design: .monospaced)).foregroundStyle(.white)
+                .padding(.horizontal, 9).padding(.vertical, 4)
+                .background(Capsule().fill(r.finish != nil ? Color(hex: 0x4CB86A).opacity(0.8) : .black.opacity(0.35)))
+        }
+        .padding(8)
+        .allowsHitTesting(false)
+    }
+
+    /// One of your lanes: sky, hills and stands scrolling at different speeds behind the track, the runner kept
+    /// at 28% across while the course moves past.
     private func drawLane(_ ctx: GraphicsContext, size: CGSize, runner i: Int) {
         let race = engine.race
         let r = race.runners[i]
-        let ppm: CGFloat = 22                                   // points per metre
+        let ppm: CGFloat = 22                                  // points per metre
         let camX = CGFloat(r.x) * ppm - size.width * 0.28
-        let ground = size.height - 26
+        let ground = size.height - 24
+        let t = engine.tick
+
+        // sky
+        ctx.fill(Path(CGRect(origin: .zero, size: size)),
+                 with: .linearGradient(Gradient(colors: [Color(hex: 0x6FC3F2), Color(hex: 0xBFE6FA)]),
+                                       startPoint: .zero, endPoint: CGPoint(x: 0, y: ground)))
+        // far hills (slow parallax)
+        var hills = Path()
+        hills.move(to: CGPoint(x: 0, y: ground))
+        let hx = camX * 0.15
+        for x in stride(from: CGFloat(0), through: size.width, by: 6) {
+            let wx = (x + hx) / 70
+            hills.addLine(to: CGPoint(x: x, y: ground - 46 - 12 * sin(wx) - 6 * sin(wx * 2.3 + 1)))
+        }
+        hills.addLine(to: CGPoint(x: size.width, y: ground)); hills.closeSubpath()
+        ctx.fill(hills, with: .color(Color(hex: 0x7CC47F)))
+        // grandstand with a crowd (medium parallax)
+        let standTop = ground - 36
+        ctx.fill(Path(CGRect(x: 0, y: standTop, width: size.width, height: 22)), with: .color(Color(hex: 0x3C4A6B)))
+        let sx = camX * 0.45
+        let crowd: [Color] = [Color(hex: 0xE8504A), Color(hex: 0xF5C542), .white, Color(hex: 0x3E7BE0), Color(hex: 0x4CB86A)]
+        var cx = -(sx.truncatingRemainder(dividingBy: 9)) - 9
+        var seed = Int((sx / 9).rounded(.down))
+        while cx < size.width + 9 {
+            let col = crowd[abs(seed &* 7919) % crowd.count]
+            let jump: CGFloat = (abs(seed) + t / 8) % 5 == 0 ? -2 : 0
+            ctx.fill(Path(ellipseIn: CGRect(x: cx, y: standTop + 4 + CGFloat(abs(seed) % 2) * 7 + jump, width: 6, height: 6)), with: .color(col.opacity(0.9)))
+            cx += 9; seed += 1
+        }
+        ctx.fill(Path(CGRect(x: 0, y: ground - 14, width: size.width, height: 14)), with: .color(Color(hex: 0x2F7D3B)))
 
         // track
-        ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(hex: 0xB4583C).opacity(0.85)))
-        ctx.fill(Path(CGRect(x: 0, y: ground, width: size.width, height: size.height - ground)), with: .color(Color(hex: 0x8E4130)))
-        ctx.fill(Path(CGRect(x: 0, y: ground - 1, width: size.width, height: 2)), with: .color(.white.opacity(0.8)))
-        // distance marks so the ground visibly moves
-        var m = (floor(camX / ppm / 5) * 5)
-        while m * ppm - camX < size.width {
+        ctx.fill(Path(CGRect(x: 0, y: ground - 4, width: size.width, height: size.height - ground + 4)),
+                 with: .linearGradient(Gradient(colors: [Color(hex: 0xD06B47), Color(hex: 0xA94C33)]),
+                                       startPoint: CGPoint(x: 0, y: ground - 4), endPoint: CGPoint(x: 0, y: size.height)))
+        ctx.fill(Path(CGRect(x: 0, y: ground - 4, width: size.width, height: 2)), with: .color(.white.opacity(0.85)))
+        ctx.fill(Path(CGRect(x: 0, y: size.height - 3, width: size.width, height: 2)), with: .color(.white.opacity(0.5)))
+        // 10 m markers
+        var m = floor(camX / ppm / 10) * 10
+        while m * ppm - camX < size.width + 20 {
             let x = m * ppm - camX
-            ctx.fill(Path(CGRect(x: x, y: ground + 8, width: 10, height: 3)), with: .color(.white.opacity(0.35)))
-            m += 5
+            if m > 0 && m < HurdleDash.length {
+                ctx.draw(Text("\(Int(m))").font(.system(size: 9, weight: .heavy, design: .rounded)).foregroundColor(.white.opacity(0.55)),
+                         at: CGPoint(x: x, y: ground + 11))
+            }
+            m += 10
         }
-        // finish line
-        let fx = CGFloat(HurdleDash.length) * ppm - camX
-        if fx < size.width + 20 {
-            for k in 0..<Int(size.height / 8) {
-                ctx.fill(Path(CGRect(x: fx + CGFloat(k % 2) * 6, y: CGFloat(k) * 8, width: 6, height: 8)), with: .color(.white))
+        // start / finish lines
+        for line in [0.0, HurdleDash.length] {
+            let fx = CGFloat(line) * ppm - camX
+            guard fx > -12, fx < size.width + 12 else { continue }
+            for k in 0..<4 {
+                for j in 0..<2 {
+                    ctx.fill(Path(CGRect(x: fx + CGFloat(j) * 5, y: ground - 4 + CGFloat(k) * 6, width: 5, height: 6)),
+                             with: .color((k + j) % 2 == 0 ? .white : .black))
+                }
             }
         }
-        // hurdles
+
+        // hurdles: two posts and a striped bar
         for (n, h) in HurdleDash.hurdles.enumerated() {
             let x = CGFloat(h) * ppm - camX
-            guard x > -30, x < size.width + 30 else { continue }
+            guard x > -40, x < size.width + 40 else { continue }
             if r.broken.contains(n) {
-                ctx.fill(Path(roundedRect: CGRect(x: x - 14, y: ground - 5, width: 28, height: 5), cornerRadius: 2), with: .color(.white.opacity(0.7)))
+                var c = ctx
+                c.translateBy(x: x + 10, y: ground - 4)
+                c.rotate(by: .degrees(-78))
+                drawHurdle(c, height: 30)
             } else {
-                ctx.fill(Path(CGRect(x: x - 1.5, y: ground - 30, width: 3, height: 30)), with: .color(.white.opacity(0.9)))
-                ctx.fill(Path(roundedRect: CGRect(x: x - 5, y: ground - 34, width: 10, height: 8), cornerRadius: 2), with: .color(Color(hex: 0xE8504A)))
-                ctx.fill(Path(CGRect(x: x - 5, y: ground - 32, width: 10, height: 2)), with: .color(.white))
+                ctx.fill(Path(ellipseIn: CGRect(x: x - 16, y: ground - 6, width: 32, height: 6)), with: .color(.black.opacity(0.18)))
+                var c = ctx
+                c.translateBy(x: x, y: ground - 4)
+                drawHurdle(c, height: 30)
             }
         }
 
-        // the Pokémon
+        // the runner
         let px = size.width * 0.28
-        let lift = CGFloat(r.height) * 46
-        let bob: CGFloat = r.inAir || r.v < 0.5 ? 0 : (engine.tick / 4) % 2 == 0 ? 0 : -2
-        let shadowW = 30 - lift * 0.25
-        ctx.fill(Path(ellipseIn: CGRect(x: px - shadowW / 2, y: ground - 3, width: shadowW, height: 6)), with: .color(.black.opacity(0.3)))
+        let lift = CGFloat(r.height) * 48
+        let running = !r.inAir && r.v > 0.5 && r.stun <= 0 && r.finish == nil
+        let bob: CGFloat = running && (t / 4) % 2 == 0 ? -2 : 0
+        // dust puffs behind the feet
+        if running {
+            for k in 0..<3 {
+                let age = CGFloat((t + k * 5) % 15) / 15
+                ctx.fill(Path(ellipseIn: CGRect(x: px - 16 - age * 22, y: ground - 8 - age * 6, width: 6 + age * 6, height: 6 + age * 6)),
+                         with: .color(.white.opacity(0.35 * (1 - age))))
+            }
+        }
+        // speed lines at top speed
+        if r.combo == HurdleDash.maxCombo && r.finish == nil {
+            for k in 0..<4 {
+                let yy = ground - 40 + CGFloat(k) * 9
+                let off = CGFloat((t * 9 + k * 37) % 120)
+                ctx.fill(Path(roundedRect: CGRect(x: px - 40 - off * 0.6, y: yy, width: 24, height: 2), cornerRadius: 1),
+                         with: .color(.white.opacity(0.6)))
+            }
+        }
+        let shadowW = max(12, 34 - lift * 0.35)
+        ctx.fill(Path(ellipseIn: CGRect(x: px - shadowW / 2, y: ground - 7, width: shadowW, height: 7)), with: .color(.black.opacity(0.28)))
         if let img = engine.sprite(i) {
             var c = ctx
-            let rect = CGRect(x: -34, y: ground - 54 - lift + bob, width: 68, height: 56)
-            c.translateBy(x: px, y: 0)
-            if r.stun > 0 { c.rotate(by: .degrees(sin(Double(engine.tick) * 0.6) * 12)) }
-            c.scaleBy(x: -1, y: 1)                                // icons face left; run to the right
-            c.draw(Image(decorative: img, scale: 1).interpolation(.none), in: rect)
+            c.translateBy(x: px, y: ground - 2 - lift + bob)
+            if r.stun > 0 { c.rotate(by: .degrees(sin(Double(t) * 0.6) * 14)) }
+            else if r.inAir { c.rotate(by: .degrees(-8)) }
+            c.scaleBy(x: -1, y: 1)                              // icons face left; run to the right
+            c.draw(Image(decorative: img, scale: 1).interpolation(.none), in: spriteRect(img, height: 56, midX: 0, bottom: 0))
+        }
+        if r.stun > 0 {
+            for k in 0..<3 {
+                let a = Double(t) * 0.15 + Double(k) * 2.1
+                ctx.draw(Text("★").font(.system(size: 11, weight: .black)).foregroundColor(Color(hex: 0xF5C542)),
+                         at: CGPoint(x: px + CGFloat(cos(a)) * 16, y: ground - 58 + CGFloat(sin(a)) * 5))
+            }
         }
         if r.contact > 0 {
-            ctx.draw(Text("!").font(.rounded(26, .black)).foregroundColor(.yellow), at: CGPoint(x: px, y: ground - 70))
+            let f = CGFloat(r.contact / HurdleDash.saveWindow)
+            ctx.stroke(Path(ellipseIn: CGRect(x: px - 20, y: ground - 92, width: 40, height: 40)).trimmedPath(from: 0, to: f),
+                       with: .color(.yellow), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            ctx.draw(Text("TAP!").font(.rounded(13, .black)).foregroundColor(.yellow), at: CGPoint(x: px, y: ground - 72))
         }
-        // speed pips (five clean jumps in a row = top speed, shown red)
-        for k in 0..<HurdleDash.maxCombo {
-            let on = k < r.combo
-            ctx.fill(Path(ellipseIn: CGRect(x: 10 + CGFloat(k) * 12, y: 10, width: 8, height: 8)),
-                     with: .color(on ? (r.combo == HurdleDash.maxCombo ? Color(hex: 0xFF3B30) : .yellow) : .white.opacity(0.25)))
-        }
-        ctx.draw(Text(String(format: "%.0f m", max(0, HurdleDash.length - r.x)))
-                    .font(.system(size: 11, weight: .heavy, design: .monospaced)).foregroundColor(.white.opacity(0.8)),
-                 at: CGPoint(x: size.width - 10, y: 14), anchor: .trailing)
-        if let f = engine.flash[i], race.time - f.at < 1.0 {
-            ctx.draw(Text(f.text).font(.rounded(18, .black)).foregroundColor(.white),
-                     at: CGPoint(x: size.width * 0.62, y: size.height * 0.38))
-        }
-    }
-}
-
-// MARK: - Relay Run
-
-@MainActor
-final class RelayRunEngine: ObservableObject {
-    enum Phase: Equatable { case loading, countdown(Int), racing, finished }
-    @Published var phase: Phase = .loading
-    @Published private(set) var tick = 0
-    private(set) var race: RelayRun
-    let team: [OwnedPokemon]
-    var sprites: [String: CGImage] = [:]
-    var paused = false
-    var message: (text: String, at: Double)?
-    private let ticker = FrameTicker()
-    private var countdown = 0.0
-    private var rubbed = 0.0                    // points rubbed since the last frame
-    private var rubRate = 0.0                   // smoothed points per second
-
-    init(team: [OwnedPokemon]) {
-        self.team = team
-        race = RelayRun(player: team.map(\.speciesID))
-    }
-
-    func sprite(team t: Int, member m: Int) -> CGImage? {
-        let shiny = t == 0 && m < self.team.count && self.team[m].isShiny
-        return sprites["\(race.teams[t].species[m])\(shiny ? "s" : "")"]
-    }
-
-    func load() async {
-        for (t, tm) in race.teams.enumerated() {
-            for (m, s) in tm.species.enumerated() {
-                let shiny = t == 0 && m < team.count && team[m].isShiny
-                if let img = await RunnerSprites.icon(s, shiny: shiny) { sprites["\(s)\(shiny ? "s" : "")"] = img }
+        if let fl = engine.flash[i], race.time - fl.at < 0.9 {
+            let a = (race.time - fl.at) / 0.9
+            ctx.drawLayer { l in
+                l.opacity = 1 - a
+                l.draw(Text(fl.text).font(.rounded(20, .black)).foregroundColor(.white),
+                       at: CGPoint(x: size.width * 0.64, y: size.height * 0.46 - CGFloat(a) * 14))
             }
-        }
-        countdown = 3.4
-        phase = .countdown(3)
-        ticker.onFrame = { [weak self] dt in self?.frame(dt) }
-        ticker.start()
-    }
-
-    func stop() { ticker.stop() }
-    func rub(_ distance: Double) { if phase == .racing && !paused { rubbed += distance } }
-
-    func tag() {
-        guard phase == .racing, race.tag() != nil else { return }
-        SoundKit.shared.play(.select)
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        message = ("Tag! \(team[race.teams[0].active].name) is running", race.time)
-    }
-
-    private func frame(_ dt: Double) {
-        if paused { return }
-        switch phase {
-        case .countdown:
-            countdown -= dt
-            let n = Int(ceil(countdown - 0.4))
-            if countdown <= 0.4 { phase = .racing; SoundKit.shared.play(.jumpBonus) }
-            else if phase != .countdown(n) { phase = .countdown(n); SoundKit.shared.play(.select) }
-        case .racing:
-            // rubbing speed → effort (about 1,600 points a second is flat out)
-            let rate = rubbed / max(dt, 0.001)
-            rubbed = 0
-            rubRate += (rate - rubRate) * min(1, dt * 6)
-            race.setEffort(rubRate / 1_600)
-            for e in race.step(dt) {
-                switch e {
-                case .lap(let t, let laps) where t == 0:
-                    SoundKit.shared.play(.jumpHop)
-                    message = ("Lap \(laps)!", race.time)
-                case .exhausted(let t) where t == 0:
-                    SoundKit.shared.play(.jumpFail)
-                    UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                    message = ("\(team[race.teams[0].active].name) is worn out!", race.time)
-                case .tag(let t) where t == 0:
-                    message = ("\(team[race.teams[0].active].name) takes over", race.time)
-                default: break
-                }
-            }
-            if race.over { phase = .finished; ticker.stop() }
-        default: break
-        }
-        tick &+= 1
-    }
-}
-
-struct RelayRunView: View {
-    @EnvironmentObject private var store: GameStore
-    let done: (String?) -> Void
-    @StateObject private var engine: RelayRunEngine
-    @State private var result: (coins: Int, record: Bool)?
-    @State private var askLeave = false
-    @State private var lastDrag: CGPoint?
-
-    init(done: @escaping (String?) -> Void) {
-        self.done = done
-        _engine = StateObject(wrappedValue: RelayRunEngine(team: athleteTeam(GameStore.shared.state)))
-    }
-
-    var body: some View {
-        ZStack {
-            BlurredLocationBackground()
-            VStack(spacing: 12) {
-                header
-                Canvas(rendersAsynchronously: false) { ctx, size in drawTrack(ctx, size: size) }
-                    .aspectRatio(1.15, contentMode: .fit)
-                    .padding(.horizontal, 12)
-                benches
-                // the rubbing pad
-                ZStack {
-                    RoundedRectangle(cornerRadius: 26, style: .continuous).fill(.white.opacity(0.06))
-                    VStack(spacing: 6) {
-                        Image(systemName: "hand.draw.fill").font(.system(size: 30)).foregroundStyle(.white.opacity(0.6))
-                        Text("Rub here to run").font(.rounded(15, .heavy)).foregroundStyle(.white.opacity(0.7))
-                        effortBar
-                    }
-                }
-                .glassCard(26)
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { v in
-                        if let p = lastDrag { engine.rub(hypot(v.location.x - p.x, v.location.y - p.y)) }
-                        lastDrag = v.location
-                    }
-                    .onEnded { _ in lastDrag = nil })
-                .padding(.horizontal, 12)
-                .padding(.bottom, 20)
-            }
-            .padding(.top, 54)
-
-            if case .countdown(let n) = engine.phase { RaceCountdown(value: n) }
-            if engine.phase == .loading { ProgressView().tint(.white) }
-            if engine.phase == .finished, let r = result {
-                let place = engine.race.place()
-                RaceResults(title: ["1st place!", "2nd place", "3rd place", "4th place"][place - 1],
-                            lines: [String(format: "%.2f laps", engine.race.lapsRun[0])],
-                            coins: r.coins, record: r.record) {
-                    done("Relay Run: \(["1st", "2nd", "3rd", "4th"][place - 1]) place, +\(r.coins) coins.")
-                }
-            }
-        }
-        .alert("Leave Relay Run?", isPresented: $askLeave) {
-            Button("Keep running", role: .cancel) { engine.paused = false }
-            Button("Leave") { engine.stop(); done(nil) }
-        } message: { Text("You won't get any coins for this race.") }
-        .task { await engine.load() }
-        .onDisappear { engine.stop() }
-        .onChange(of: engine.phase) { _, p in
-            if p == .finished, result == nil {
-                result = store.finishRelayRun(place: engine.race.place(), laps: engine.race.lapsRun[0])
-                SoundKit.shared.play(.coins)
-            }
-        }
-        .statusBarHidden()
-    }
-
-    private var header: some View {
-        HStack {
-            Button {
-                if engine.phase == .finished { done(nil); return }
-                engine.paused = true
-                askLeave = true
-            } label: {
-                Image(systemName: "xmark").font(.system(size: 16, weight: .heavy)).foregroundStyle(.white)
-                    .frame(width: 40, height: 40).glassCircle(interactive: true)
-            }
-            .buttonStyle(.plain)
-            Spacer()
-            VStack(spacing: 0) {
-                Text("Relay Run").font(.rounded(20, .black)).foregroundStyle(.white)
-                Text("\(engine.race.teams[0].laps) lap\(engine.race.teams[0].laps == 1 ? "" : "s")")
-                    .font(.rounded(13, .heavy)).foregroundStyle(.yellow)
-            }
-            Spacer()
-            Text(String(format: "%.0f s", max(0, RelayRun.duration - engine.race.time)))
-                .font(.system(size: 16, weight: .heavy, design: .monospaced))
-                .foregroundStyle(.white).frame(width: 70, alignment: .trailing)
-        }
-        .padding(.horizontal, 16)
-    }
-
-    private var effortBar: some View {
-        let e = engine.race.teams[0].effort
-        return Capsule().fill(.white.opacity(0.15)).frame(width: 160, height: 8)
-            .overlay(alignment: .leading) {
-                Capsule().fill(e > 0.85 ? Color(hex: 0xFF3B30) : Color(hex: 0x4CB86A)).frame(width: 160 * e, height: 8)
-            }
-    }
-
-    /// Your three runners with their stamina, and the Tag button.
-    private var benches: some View {
-        let t = engine.race.teams[0]
-        return HStack(spacing: 10) {
-            ForEach(t.species.indices, id: \.self) { m in
-                VStack(spacing: 3) {
-                    Group {
-                        if let img = engine.sprite(team: 0, member: m) {
-                            Image(decorative: img, scale: 1).interpolation(.none).resizable().scaledToFit()
-                        } else { Color.clear }
-                    }
-                    .frame(width: 44, height: 36)
-                    .opacity(m == t.active ? 1 : 0.6)
-                    Capsule().fill(.white.opacity(0.15)).frame(width: 44, height: 6)
-                        .overlay(alignment: .leading) {
-                            Capsule().fill(t.stamina[m] < 0.25 ? Color(hex: 0xFF3B30) : Color(hex: 0x4CB86A))
-                                .frame(width: 44 * t.stamina[m], height: 6)
-                        }
-                }
-                .padding(6)
-                .background(m == t.active ? Color.white.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 12))
-            }
-            Spacer()
-            Button { engine.tag() } label: {
-                Text("TAG").font(.rounded(17, .black)).foregroundStyle(.white)
-                    .frame(width: 84, height: 52)
-                    .glassCapsule(tint: t.inZone && t.species.count > 1 ? Color(hex: 0xF2C230) : nil, interactive: true)
-            }
-            .buttonStyle(.plain)
-            .opacity(t.inZone && t.species.count > 1 ? 1 : 0.45)
-        }
-        .padding(10)
-        .glassCard(20)
-        .padding(.horizontal, 12)
-    }
-
-    /// The oval track from above, with every team's runner in its own lane.
-    private func drawTrack(_ ctx: GraphicsContext, size: CGSize) {
-        let race = engine.race
-        let inset: CGFloat = 26
-        let outer = CGRect(x: inset, y: inset, width: size.width - inset * 2, height: size.height - inset * 2)
-        let laneW: CGFloat = 15
-        let trackPath = Path(roundedRect: outer, cornerRadius: outer.height / 2)
-        ctx.fill(trackPath, with: .color(Color(hex: 0xB4583C).opacity(0.9)))
-        let infield = outer.insetBy(dx: laneW * 4 + 6, dy: laneW * 4 + 6)
-        ctx.fill(Path(roundedRect: infield, cornerRadius: infield.height / 2), with: .color(Color(hex: 0x3E8E4A).opacity(0.85)))
-        for k in 1..<4 {
-            let r = outer.insetBy(dx: laneW * CGFloat(k) + 1.5, dy: laneW * CGFloat(k) + 1.5)
-            ctx.stroke(Path(roundedRect: r, cornerRadius: r.height / 2), with: .color(.white.opacity(0.35)), lineWidth: 1)
-        }
-        // start line + relay zone (bottom straight, left to right)
-        let midX = outer.midX
-        ctx.fill(Path(CGRect(x: midX - 1.5, y: outer.maxY - laneW * 4 - 6, width: 3, height: laneW * 4 + 6)), with: .color(.white))
-        let zoneW = outer.width * 0.08
-        ctx.fill(Path(CGRect(x: midX, y: outer.maxY - laneW * 4 - 6, width: zoneW, height: laneW * 4 + 6)),
-                 with: .color(Color(hex: 0xF2C230).opacity(0.3)))
-
-        // runners: position along a stadium shape (two straights + two half circles)
-        for (t, tm) in race.teams.enumerated() {
-            let lane = outer.insetBy(dx: laneW * (CGFloat(t) + 0.5) + 3, dy: laneW * (CGFloat(t) + 0.5) + 3)
-            let p = point(on: lane, at: (tm.dist / RelayRun.lap).truncatingRemainder(dividingBy: 1))
-            if let img = engine.sprite(team: t, member: tm.active) {
-                let bob: CGFloat = tm.v > 0.5 && (engine.tick / 4) % 2 == 0 ? -1.5 : 0
-                ctx.draw(Image(decorative: img, scale: 1).interpolation(.none),
-                         in: CGRect(x: p.x - 17, y: p.y - 22 + bob, width: 34, height: 28))
-            }
-            ctx.fill(Path(ellipseIn: CGRect(x: p.x - 3, y: p.y + 6, width: 6, height: 6)), with: .color(Color(hex: AthleteTeams.colours[t])))
-            if tm.stagger > 0 {
-                ctx.draw(Text("💫").font(.system(size: 12)), at: CGPoint(x: p.x + 12, y: p.y - 22))
-            }
-        }
-        // live standings in the infield
-        let order = race.teams.indices.sorted { race.teams[$0].dist > race.teams[$1].dist }
-        for (n, t) in order.enumerated() {
-            ctx.draw(Text("\(n + 1). \(AthleteTeams.names[t])  \(String(format: "%.1f", race.lapsRun[t]))")
-                        .font(.rounded(12, .heavy)).foregroundColor(Color(hex: AthleteTeams.colours[t])),
-                     at: CGPoint(x: infield.midX, y: infield.midY - 27 + CGFloat(n) * 16))
-        }
-        if let m = engine.message, race.time - m.at < 1.4 {
-            ctx.draw(Text(m.text).font(.rounded(15, .black)).foregroundColor(.white),
-                     at: CGPoint(x: size.width / 2, y: 12))
         }
     }
 
-    /// A point `f` (0…1) of the way round a stadium-shaped lane, starting at the bottom middle, anticlockwise on screen.
-    private func point(on r: CGRect, at f: Double) -> CGPoint {
-        let rad = r.height / 2
-        let straight = r.width - 2 * rad
-        let total = 2 * straight + 2 * .pi * rad
-        var d = CGFloat(f) * total
-        // bottom straight, middle → right end
-        if d < straight / 2 { return CGPoint(x: r.midX + d, y: r.maxY) }
-        d -= straight / 2
-        // right bend, bottom → top
-        let arc = CGFloat.pi * rad
-        if d < arc {
-            let a = d / rad
-            return CGPoint(x: r.maxX - rad + rad * sin(a), y: r.midY + rad * cos(a))
+    private func drawHurdle(_ c: GraphicsContext, height h: CGFloat) {
+        for dx in [-12.0, 12.0] as [CGFloat] {
+            c.fill(Path(roundedRect: CGRect(x: dx - 1.5, y: -h, width: 3, height: h), cornerRadius: 1), with: .color(Color(hex: 0xE9EEF4)))
+            c.fill(Path(roundedRect: CGRect(x: dx - 4, y: -2, width: 8, height: 3), cornerRadius: 1), with: .color(Color(hex: 0x9AA6B5)))
         }
-        d -= arc
-        // top straight, right → left
-        if d < straight { return CGPoint(x: r.maxX - rad - d, y: r.minY) }
-        d -= straight
-        // left bend, top → bottom
-        if d < arc {
-            let a = d / rad
-            return CGPoint(x: r.minX + rad - rad * sin(a), y: r.midY - rad * cos(a))
+        let bar = CGRect(x: -15, y: -h - 2, width: 30, height: 8)
+        c.fill(Path(roundedRect: bar, cornerRadius: 2), with: .color(.white))
+        for k in 0..<3 {
+            c.fill(Path(CGRect(x: bar.minX + 3 + CGFloat(k) * 10, y: bar.minY, width: 5, height: bar.height)), with: .color(Color(hex: 0xE8504A)))
         }
-        d -= arc
-        return CGPoint(x: r.minX + rad + d, y: r.maxY)
+        c.stroke(Path(roundedRect: bar, cornerRadius: 2), with: .color(.black.opacity(0.25)), lineWidth: 0.5)
     }
 }

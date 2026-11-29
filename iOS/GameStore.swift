@@ -1279,9 +1279,9 @@ final class GameStore: ObservableObject {
         return r
     }
 
-    func finishRelayRun(place: Int, laps: Double) -> (coins: Int, record: Bool) {
+    func finishSkyHop(height: Int, pickups: Int) -> (coins: Int, record: Bool) {
         var r = (coins: 0, record: false)
-        mutate { r = PokeathlonRules.finishRelay(place: place, laps: laps, in: &$0) }
+        mutate { r = SkyHopRules.finish(height: height, pickups: pickups, in: &$0) }
         return r
     }
 
