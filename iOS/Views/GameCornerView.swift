@@ -157,7 +157,9 @@ final class PokeJumpEngine: ObservableObject {
         start()
     }
 
-    func tap() { if phase == .playing { tapped = true } }
+    func tap() { if phase == .playing && !paused { tapped = true } }
+    /// Paused while the "leave?" question is up.
+    var paused = false
 
     private func start() {
         let l = CADisplayLink(target: self, selector: #selector(step))
@@ -171,6 +173,7 @@ final class PokeJumpEngine: ObservableObject {
 
     @objc private func step(_ l: CADisplayLink) {
         let now = l.timestamp
+        if paused { lastTime = now; if case .countdown = phase { countdownStart += l.duration }; return }
         if case .countdown = phase {
             let left = 3 - Int(now - countdownStart)
             if left <= 0 { phase = .playing; lastTime = now; acc = 0 }
@@ -217,6 +220,7 @@ struct PokeJumpView: View {
     let done: (String?) -> Void
     @StateObject private var engine: PokeJumpEngine
     @State private var result: (coins: Int, bonus: Int, record: Bool)?
+    @State private var askLeave = false
 
     init(done: @escaping (String?) -> Void) {
         self.done = done
@@ -229,7 +233,8 @@ struct PokeJumpView: View {
     var body: some View {
         ZStack {
             AppBackground()
-            VStack(spacing: 14) {
+            VStack(spacing: 18) {
+                status
                 // the GBA screen, scaled up crisply
                 GeometryReader { geo in
                     let scale = geo.size.width / 240
@@ -242,25 +247,46 @@ struct PokeJumpView: View {
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0).onChanged { v in if v.translation == .zero { engine.tap() } })
 
-                status
                 Spacer(minLength: 0)
 
-                // big jump pad (reacts the moment your finger lands, not when it lifts)
-                Text(engine.phase == .playing ? "JUMP!" : " ")
-                    .font(.rounded(28, .black)).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity).frame(height: 170)
-                    .glassCard(28)
-                    .contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 0).onChanged { v in if v.translation == .zero { engine.tap() } })
-                    .padding(.horizontal)
-                    .opacity(engine.phase == .over ? 0 : 1)
+                // B and A, laid out like a Game Boy Advance (A a little higher, on the right)
+                HStack(alignment: .bottom, spacing: 34) {
+                    padButton("B", size: 86) {
+                        SoundKit.shared.play(.select)
+                        engine.paused = true
+                        askLeave = true
+                    }
+                    .padding(.top, 40)
+                    padButton("A", size: 96) { engine.tap() }
+                        .padding(.bottom, 40)
+                }
+                .rotationEffect(.degrees(-8))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.trailing, 30)
+                .padding(.bottom, 20)
+                .opacity(engine.phase == .over ? 0 : 1)
             }
-            .padding(.top, 20)
+            .padding(.top, 60)
             .padding(.bottom, 30)
 
             if engine.phase == .over, engine.hitFrame.map({ engine.frame - $0 > 100 }) ?? false {
                 resultsCard
             }
+        }
+        .alert("Leave Pokémon Jump?", isPresented: $askLeave) {
+            Button("Keep playing", role: .cancel) { engine.paused = false }
+            Button("Leave") {
+                engine.stop()
+                // a game in progress counts as over: you keep the coins for the points so far
+                if engine.phase == .playing && engine.game.score > 0 && result == nil {
+                    let r = store.finishPokeJump(score: engine.game.score, jumps: engine.game.jumps)
+                    done("Last game: \(engine.game.score) points, +\(r.coins + r.bonus) coins.")
+                } else {
+                    done(result.map { "Last game: \(engine.game.score) points, +\($0.coins + $0.bonus) coins." })
+                }
+            }
+        } message: {
+            Text(engine.phase == .playing ? "The game is paused. If you leave, you keep the coins for your points so far." : "")
         }
         .task { await engine.load() }
         .onDisappear { engine.stop() }
@@ -273,12 +299,7 @@ struct PokeJumpView: View {
     }
 
     private var status: some View {
-        HStack {
-            Button { engine.stop(); done(nil) } label: {
-                Image(systemName: "xmark").font(.system(size: 16, weight: .heavy)).foregroundStyle(.white)
-                    .frame(width: 44, height: 44).glassCircle()
-            }
-            Spacer()
+        Group {
             switch engine.phase {
             case .loading: Text("Setting up the vine…").font(.rounded(15, .heavy)).foregroundStyle(.white)
             case .failed: Text("Couldn't load Pokémon Jump — check your connection.").font(.rounded(14, .heavy)).foregroundStyle(.orange)
@@ -286,10 +307,23 @@ struct PokeJumpView: View {
             case .playing: Text("High score \(store.state.gameCorner.highScore)").font(.rounded(14, .heavy)).foregroundStyle(Theme.inkSoft)
             case .over: Text("Caught by the vine!").font(.rounded(16, .heavy)).foregroundStyle(.orange)
             }
-            Spacer()
-            Color.clear.frame(width: 44, height: 44)
         }
-        .padding(.horizontal)
+        .frame(height: 40)
+    }
+
+    /// A round Game Boy-style button that fires the moment your finger lands.
+    private func padButton(_ letter: String, size: CGFloat, action: @escaping () -> Void) -> some View {
+        Text(letter)
+            .font(.system(size: size * 0.36, weight: .black, design: .rounded))
+            .foregroundStyle(.white.opacity(0.9))
+            .frame(width: size, height: size)
+            .background(Circle().fill(Color(hex: 0x5B4E8C).opacity(0.55)))
+            .glassCircle(tint: Color(hex: 0x5B4E8C), interactive: true)
+            .shadow(color: .black.opacity(0.35), radius: 6, y: 4)
+            .contentShape(Circle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { v in if v.translation == .zero { action() } })
+            .accessibilityLabel(letter == "A" ? "A: jump" : "B: leave")
+            .accessibilityAddTraits(.isButton)
     }
 
     private var resultsCard: some View {
