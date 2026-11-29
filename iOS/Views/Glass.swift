@@ -188,7 +188,7 @@ private struct GlassScreen: ViewModifier {
 
 /// Your surroundings, zoomed in and blurred — the backdrop for full-screen moments (evolution…).
 struct BlurredMapBackdrop: View {
-    var body: some View { SnapshotBackdrop(distance: 300, pitch: 50, blur: 16, dark: [0.4, 0.15, 0.5]) }
+    var body: some View { SnapshotBackdrop(distance: 300, pitch: 50, blur: 26, dark: [0.4, 0.15, 0.5]) }
 }
 
 // MARK: - Blurred map pictures

@@ -6,6 +6,11 @@ enum WhatsNew {
     struct Note { let build: Int; let items: [String] }
 
     static let notes: [Note] = [
+        Note(build: 235, items: [
+            "Stronger blur behind menus, popups and game backgrounds.",
+            "The eye button on the map now shows only the Pokémon you caught today.",
+            "Game Corner buttons give a little haptic tap: A and B in Pokémon Jump, and the lanes in Hurdle Dash.",
+        ]),
         Note(build: 234, items: [
             "Fixed button and menu sounds going silent after something else uses the speaker, like a call, Siri or another app.",
         ]),

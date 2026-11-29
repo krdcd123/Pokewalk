@@ -32,7 +32,7 @@ final class FrameTicker: NSObject {
 /// Full-screen background: your surroundings, blurred and darkened (the app gradient until it's ready).
 struct BlurredLocationBackground: View {
     var body: some View {
-        SnapshotBackdrop(distance: 350, pitch: 50, blur: 14, dark: [0.45, 0.2, 0.55])
+        SnapshotBackdrop(distance: 350, pitch: 50, blur: 24, dark: [0.45, 0.2, 0.55])
             .ignoresSafeArea()
     }
 }

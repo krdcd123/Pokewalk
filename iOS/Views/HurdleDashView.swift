@@ -572,6 +572,7 @@ private struct HurdleScreenView: View {
                 .onChanged { v in
                     guard !touching else { return }
                     touching = true
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     let y = Int(v.startLocation.y / k) - HurdleScene.laneTop
                     if y >= 0, y < HurdleScene.laneH * 3 { tap(y / HurdleScene.laneH) }
                 }
@@ -604,7 +605,13 @@ private struct LaneButton: View {
         .animation(.spring(duration: 0.15), value: pressed)
         .contentShape(Circle())
         .gesture(DragGesture(minimumDistance: 0)
-            .onChanged { _ in if !pressed { pressed = true; action() } }
+            .onChanged { _ in
+                if !pressed {
+                    pressed = true
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    action()
+                }
+            }
             .onEnded { _ in pressed = false })
     }
 }

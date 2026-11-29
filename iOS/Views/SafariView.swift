@@ -724,7 +724,7 @@ struct LocationBackdrop: View {
 
     var body: some View {
         SnapshotBackdrop(fallback: fallback.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) },
-                         distance: 320, pitch: 72, realistic: true, blur: 7)
+                         distance: 320, pitch: 72, realistic: true, blur: 12)
             .ignoresSafeArea()
     }
 }

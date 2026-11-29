@@ -357,7 +357,12 @@ struct PokeJumpView: View {
             .glassCircle(tint: tint, interactive: true)
             .shadow(color: .black.opacity(0.35), radius: 6, y: 4)
             .contentShape(Circle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { v in if v.translation == .zero { action() } })
+            .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                if v.translation == .zero {
+                    UIImpactFeedbackGenerator(style: letter == "A" ? .light : .medium).impactOccurred()
+                    action()
+                }
+            })
             .accessibilityLabel(letter == "A" ? "A: jump" : "B: leave")
             .accessibilityAddTraits(.isButton)
     }

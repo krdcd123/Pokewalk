@@ -116,7 +116,9 @@ struct MapHomeView: View {
     /// Every Pokémon you caught on a walk, pinned where you caught it (only while the eye is on).
     private var caughtOnMap: [OwnedPokemon] {
         guard showCaught else { return [] }
-        return store.state.pokemon.filter { $0.metLocation != nil && $0.metNote == nil }
+        // only today's catches (every day's at once buried the map)
+        let today = Calendar.current.startOfDay(for: .now)
+        return store.state.pokemon.filter { $0.metLocation != nil && $0.metNote == nil && $0.metDate >= today }
     }
 
     var body: some View {
@@ -175,7 +177,7 @@ struct MapHomeView: View {
                                     .shadow(color: .black.opacity(0.25), radius: 5, y: 2)
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel(showCaught ? "Hide caught Pokémon" : "Show caught Pokémon")
+                            .accessibilityLabel(showCaught ? "Hide today's catches" : "Show today's catches")
                             // Compass: shows while the map is turned; tap to put north at the top
                             CompassButton(action: pointNorth)
                             Button {
@@ -1186,7 +1188,7 @@ struct WorkoutPickerPopup: View {
 
     var body: some View {
         ZStack {
-            SnapshotBackdrop(distance: 320, pitch: 72, blur: 18).ignoresSafeArea()
+            SnapshotBackdrop(distance: 320, pitch: 72, blur: 28).ignoresSafeArea()
             Color.black.opacity(0.35).ignoresSafeArea()
                 .onTapGesture { SoundKit.shared.play(.select); close() }
             VStack(spacing: 14) {
@@ -1338,7 +1340,7 @@ struct HomeMapCover: View {
     static func shot(_ c: MapCamera, dark: Bool = true) -> MapSnapshots.Shot {
         let b = UIScreen.main.bounds
         return .init(lat: c.centerCoordinate.latitude, lon: c.centerCoordinate.longitude, distance: c.distance,
-                     pitch: c.pitch, heading: c.heading, realistic: false, blur: 16,
+                     pitch: c.pitch, heading: c.heading, realistic: false, blur: 28,
                      width: b.width, height: b.height, dark: dark)
     }
 
