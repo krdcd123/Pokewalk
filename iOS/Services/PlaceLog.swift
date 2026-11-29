@@ -78,6 +78,7 @@ final class PlaceLog: ObservableObject {
     /// Precise fixes while there, to find the middle of where you actually were (the first fix is usually the
     /// doorway you walked in through — or the place next door).
     private var hereFixes: [CLLocation] = []
+    private var rethought: [UUID: Int] = [:]
 
     private static func centre(_ fixes: [CLLocation]) -> CLLocation? {
         let good = fixes.filter { $0.horizontalAccuracy <= 40 }
@@ -140,6 +141,12 @@ final class PlaceLog: ObservableObject {
         guard let a = anchor else { anchor = (loc, now); fixesHere = 0; walkingHere = 0; hereFixes = [loc]; return }
 
         if loc.distance(from: a.loc) <= Self.radius {
+            // still somewhere after 2 h and 6 h: think again about what it is (a long night stay is a hotel)
+            if let o = open, o.userNamed != true {
+                let h = now.timeIntervalSince(o.arrived) / 3600
+                let mark = h >= 6 ? 6 : h >= 2 ? 2 : 0
+                if mark > 0, rethought[o.id, default: 0] < mark { rethought[o.id] = mark; name(o, force: true) }
+            }
             fixesHere += 1
             hereFixes.append(loc)
             if hereFixes.count > 400 { hereFixes.removeFirst(100) }

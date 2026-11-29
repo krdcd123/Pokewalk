@@ -6,6 +6,11 @@ enum WhatsNew {
     struct Note { let build: Int; let items: [String] }
 
     static let notes: [Note] = [
+        Note(build: 216, items: [
+            "Places read the signs in your photos — a photo of the \"Hyde Park Winter Wonderland\" arch now names the place Winter Wonderland, even for events that aren't a normal map pin.",
+            "Big places you're inside (parks, events, stadiums) count even when their map pin is far from where you stood.",
+            "Overnight stays pick the hotel, not the restaurant next door — and a long stay is re-checked after 2 and 6 hours.",
+        ]),
         Note(build: 215, items: [
             "Journal places now say what you were doing (Eating, Coffee break, Shopping…) and what the guess used — your photos (and what's in them) and Apple Intelligence.",
             "Photos are matched more generously (just before and after a stay too), and older days are re-checked one by one so none get skipped.",

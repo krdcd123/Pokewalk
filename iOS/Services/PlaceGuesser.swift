@@ -52,24 +52,61 @@ enum PlaceGuesser {
         let clues = await PhotoClues.read(stay)
         let centre = clues.centre ?? stay.location
 
-        // 3. Notable places around where you were
+        // 3. Notable places around where you were — plus big venues you were inside (a park, an event, a stadium:
+        //    their pin can be hundreds of metres from where you stood)
         let req = MKLocalPointsOfInterestRequest(center: centre.coordinate, radius: 90)
         req.pointOfInterestFilter = MKPointOfInterestFilter(including: notable)
-        guard let resp = try? await MKLocalSearch(request: req).start() else { return nil }
-        var cands: [Candidate] = resp.mapItems.compactMap { item in
-            guard let name = item.name, let l = item.placemark.location else { return nil }
-            let d = l.distance(from: centre)
-            guard d <= 90 else { return nil }
-            return Candidate(name: name, category: item.pointOfInterestCategory, distance: d, score: 0)
+        var cands: [Candidate] = []
+        if let resp = try? await MKLocalSearch(request: req).start() {
+            cands = resp.mapItems.compactMap { item in
+                guard let name = item.name, let l = item.placemark.location else { return nil }
+                let d = l.distance(from: centre)
+                guard d <= 90 else { return nil }
+                return Candidate(name: name, category: item.pointOfInterestCategory, distance: d, score: 0)
+            }
+        }
+        let bigReq = MKLocalPointsOfInterestRequest(center: centre.coordinate, radius: 600)
+        bigReq.pointOfInterestFilter = MKPointOfInterestFilter(including: [.park, .amusementPark, .stadium, .zoo, .nationalPark,
+                                                                           .university, .airport, .beach, .campground])
+        if let resp = try? await MKLocalSearch(request: bigReq).start() {
+            for item in resp.mapItems {
+                guard let name = item.name, let l = item.placemark.location, !cands.contains(where: { $0.name == name }) else { continue }
+                let d = l.distance(from: centre)
+                let inside = (item.placemark.region as? CLCircularRegion).map { $0.contains(centre.coordinate) } ?? false
+                guard inside || d <= 250 else { continue }
+                // being inside it counts as being close
+                cands.append(Candidate(name: name, category: item.pointOfInterestCategory, distance: inside ? min(d, 45) : d, score: 0))
+            }
+        }
+
+        // 4. Signs and words in your photos ("HYDE PARK WINTER WONDERLAND") — the strongest clue there is.
+        //    If a sign names somewhere that isn't a nearby pin (events, pop-ups), look it up by name.
+        if !clues.texts.isEmpty {
+            for phrase in clues.texts.prefix(3) where !cands.contains(where: { Self.matches($0.name, phrase) }) {
+                let r = MKLocalSearch.Request()
+                r.naturalLanguageQuery = phrase
+                r.region = MKCoordinateRegion(center: centre.coordinate, latitudinalMeters: 1_500, longitudinalMeters: 1_500)
+                guard let resp = try? await MKLocalSearch(request: r).start() else { continue }
+                for item in resp.mapItems {
+                    guard let name = item.name, let l = item.placemark.location, Self.matches(name, phrase) else { continue }
+                    let d = l.distance(from: centre)
+                    guard d <= 800 else { continue }
+                    cands.append(Candidate(name: name, category: item.pointOfInterestCategory, distance: min(d, 40), score: 0))
+                    break
+                }
+            }
         }
         guard !cands.isEmpty else { return nil }
 
-        // 3. Score: closeness × how well the kind of place fits the time and how long you stayed
+        // 5. Score: closeness × how well the kind of place fits the time and how long you stayed × photo clues
         let minutes = stay.duration() / 60
         let hour = Calendar.current.component(.hour, from: stay.arrived)
+        let overnight = stay.left.map { !Calendar.current.isDate($0, inSameDayAs: stay.arrived) } ?? (hour >= 22 || hour < 5)
         for i in cands.indices {
-            cands[i].score = exp(-cands[i].distance / (clues.centre != nil ? 20 : 30))
-                * fit(cands[i].category, minutes: minutes, hour: hour) * clues.boost(cands[i].category)
+            var score = exp(-cands[i].distance / (clues.centre != nil ? 20 : 30))
+                * fit(cands[i].category, minutes: minutes, hour: hour, overnight: overnight) * clues.boost(cands[i].category)
+            if clues.texts.contains(where: { Self.matches(cands[i].name, $0) }) { score *= 8 }    // its name is on a sign in your photo
+            cands[i].score = score
         }
         cands.sort { $0.score > $1.score }
         let top = Array(cands.prefix(6))
@@ -91,8 +128,20 @@ enum PlaceGuesser {
         if clues.photoCount > 0 {
             why.append("\(clues.photoCount) photo\(clues.photoCount == 1 ? "" : "s")" + (clues.labels.isEmpty ? "" : ": " + clues.labels.prefix(3).joined(separator: ", ")))
         }
+        if let sign = clues.texts.first(where: { Self.matches(best, $0) }) { why.insert("sign: \"\(sign.prefix(28))\"", at: 0) }
         if usedAI { why.append("Apple Intelligence") }
         return Guess(name: best, options: options, activity: activity, clues: why.isEmpty ? nil : why.joined(separator: " · "))
+    }
+
+    /// Does a place's name match words on a sign? ("Hyde Park Winter Wonderland" ~ "WINTER WONDERLAND")
+    static func matches(_ name: String, _ text: String) -> Bool {
+        let stop: Set<String> = ["the", "and", "of", "at", "in", "on", "a", "&", "ltd", "london", "park", "road", "street", "st"]
+        func words(_ s: String) -> Set<String> {
+            Set(s.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { $0.count >= 3 && !stop.contains($0) })
+        }
+        let a = words(name), b = words(text)
+        let shared = a.intersection(b)
+        return shared.count >= 2 || (shared.count == 1 && (shared.first?.count ?? 0) >= 6 && a.count <= 2)
     }
 
     /// What you were probably doing, from the kind of place and your photos.
@@ -112,6 +161,7 @@ enum PlaceGuesser {
         case .theater?, .stadium?: return "At a show"
         case .publicTransport?, .airport?: return "Travelling"
         case .hotel?: return "Staying over"
+        case .amusementPark?: return "Having fun"
         case .fitnessCenter?: return "Working out"
         case .university?, .school?, .library?: return "Studying"
         case .hospital?: return "At the hospital"
@@ -120,8 +170,16 @@ enum PlaceGuesser {
     }
 
     /// How well a kind of place fits the visit.
-    static func fit(_ c: MKPointOfInterestCategory?, minutes: Double, hour: Int) -> Double {
-        let meal = (11...14).contains(hour) || (17...22).contains(hour)
+    static func fit(_ c: MKPointOfInterestCategory?, minutes: Double, hour: Int, overnight: Bool = false) -> Double {
+        // Overnight, or many hours: you were staying somewhere (a hotel), not eating next door
+        if overnight || minutes > 360 {
+            switch c {
+            case .hotel?, .campground?: return 6
+            case .hospital?: return 1.5
+            default: return 0.25
+            }
+        }
+        let meal = (11...14).contains(hour) || (17...21).contains(hour)
         let long = minutes >= 25
         switch c {
         case .restaurant?: return meal && long ? 3.0 : long ? 1.6 : 0.8
@@ -129,7 +187,7 @@ enum PlaceGuesser {
         case .nightlife?, .brewery?, .winery?: return hour >= 18 || hour < 3 ? 1.8 : 0.5
         case .store?, .foodMarket?: return minutes < 45 ? 1.4 : 0.7
         case .publicTransport?: return minutes < 30 ? 1.5 : 0.6
-        case .hotel?: return hour >= 21 || hour < 6 || minutes > 300 ? 2.5 : 0.6
+        case .hotel?: return hour >= 21 || hour < 6 ? 3.0 : minutes > 180 ? 2.0 : 0.6
         case .university?, .school?, .hospital?: return minutes > 120 ? 2.0 : 0.7
         case .movieTheater?, .theater?, .stadium?: return minutes > 90 ? 2.2 : 0.6
         case .museum?, .aquarium?, .zoo?, .amusementPark?: return minutes > 45 ? 1.8 : 0.8
@@ -152,6 +210,8 @@ enum PlaceGuesser {
             Places within GPS range (distances are from the middle of where the phone was; GPS indoors can be 20–50 m out):
             \(list)
             \(photos.labels.isEmpty ? "" : "Photos they took there show: \(photos.labels.prefix(8).joined(separator: ", ")).\n")\
+            \(photos.texts.isEmpty ? "" : "Words on signs in their photos: \(photos.texts.prefix(4).map { "\"\($0)\"" }.joined(separator: ", ")). A place named on a sign is almost certainly where they were.\n")\
+            \(minutes > 360 || arrived.hourOfDay >= 22 || arrived.hourOfDay < 5 ? "This was overnight or many hours long: they were most likely staying at a hotel, not eating.\n" : "")\
             \(photos.centre != nil ? "Distances are measured from where those photos were taken.\n" : "")\
             Which one were they most likely in, and what were they doing? Think about the kind of place, the time of day, \
             how long they stayed and what's in their photos (e.g. a long evening stay with photos of food is a meal at a restaurant, \
@@ -178,6 +238,7 @@ enum PlaceGuesser {
 struct PhotoClues {
     var centre: CLLocation?
     var labels: [String] = []
+    var texts: [String] = []         // words read off signs in the photos (longest first)
     var photoCount = 0
 
     /// How much the photos make a kind of place more likely.
@@ -234,18 +295,34 @@ struct PhotoClues {
             }
         }
         clues.labels = seen.sorted { $0.value > $1.value }.map { $0.key.replacingOccurrences(of: "_", with: " ") }
+        // read signs (bigger copies so the lettering is legible), a few photos only
+        var phrases: [String] = []
+        for a in assets.prefix(4) {
+            guard let cg = await thumbnail(a, size: 1_400) else { continue }
+            let req = VNRecognizeTextRequest()
+            req.recognitionLevel = .accurate
+            req.usesLanguageCorrection = true
+            try? VNImageRequestHandler(cgImage: cg).perform([req])
+            let lines = (req.results ?? []).compactMap { $0.topCandidates(1).first }.filter { $0.confidence > 0.4 }.map(\.string)
+            // a sign often splits over lines ("HYDE PARK" / "WINTER" / "WONDERLAND"): keep lines and the whole
+            let clean = lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { $0.count >= 4 && $0.rangeOfCharacter(from: .letters) != nil }
+            phrases += clean
+            if clean.count > 1 { phrases.append(clean.prefix(4).joined(separator: " ")) }
+        }
+        var seenText = Set<String>()
+        clues.texts = phrases.filter { seenText.insert($0.lowercased()).inserted }.sorted { $0.count > $1.count }
         return clues
     }
 
-    private static func thumbnail(_ a: PHAsset) async -> CGImage? {
+    private static func thumbnail(_ a: PHAsset, size: CGFloat = 360) async -> CGImage? {
         await withCheckedContinuation { c in
             let o = PHImageRequestOptions()
-            o.deliveryMode = .fastFormat
+            o.deliveryMode = size > 500 ? .highQualityFormat : .fastFormat
             o.isNetworkAccessAllowed = false
             o.isSynchronous = false
             o.resizeMode = .fast
             var done = false
-            PHImageManager.default().requestImage(for: a, targetSize: CGSize(width: 360, height: 360), contentMode: .aspectFit, options: o) { img, info in
+            PHImageManager.default().requestImage(for: a, targetSize: CGSize(width: size, height: size), contentMode: .aspectFit, options: o) { img, info in
                 guard !done else { return }
                 done = true
                 c.resume(returning: img?.cgImage)
@@ -256,5 +333,9 @@ struct PhotoClues {
 
 private extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
+}
+
+private extension Date {
+    var hourOfDay: Int { Calendar.current.component(.hour, from: self) }
 }
 
