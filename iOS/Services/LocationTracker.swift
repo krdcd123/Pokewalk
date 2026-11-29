@@ -29,7 +29,7 @@ final class TrackStore: ObservableObject {
     static let shared = TrackStore()
 
     /// Segments for today (a new segment starts after a gap or a jump).
-    @Published private(set) var today: [[TrackPoint]] = []
+    private(set) var today: [[TrackPoint]] = []          // not published: the map only needs `lines`
     private var todayKey = TrackStore.key(for: .now)
     private var dirty = false
 
@@ -70,13 +70,15 @@ final class TrackStore: ObservableObject {
         return d
     }()
 
-    static func key(for date: Date) -> String {
+    private static let dayFormatter: DateFormatter = {
         let f = DateFormatter()
         f.calendar = Calendar(identifier: .gregorian)
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: date)
-    }
+        return f
+    }()
+
+    static func key(for date: Date) -> String { dayFormatter.string(from: date) }
 
     private var dayTimer: Timer?
 
@@ -140,8 +142,7 @@ final class TrackStore: ObservableObject {
 
     var daysWithTracks: [Date] {
         let files = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX")
-        return files.compactMap { f.date(from: String($0.dropLast(5))) }.sorted(by: >)
+        return files.compactMap { Self.dayFormatter.date(from: String($0.dropLast(5))) }.sorted(by: >)
     }
 
     func append(_ loc: CLLocation, drive: Bool = false) {

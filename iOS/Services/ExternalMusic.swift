@@ -65,9 +65,9 @@ final class ExternalMusic: NSObject, ObservableObject, ASWebAuthenticationPresen
             if track != nil { track = nil }
             return
         }
-        if let t = appleMusic() { track = t; return }
-        if spotifyConnected, let t = await spotify() { track = t; return }
-        track = nil
+        var t = appleMusic()
+        if t == nil, spotifyConnected { t = await spotify() }
+        if t != track { track = t }
     }
 
     private func appleMusic() -> Track? {

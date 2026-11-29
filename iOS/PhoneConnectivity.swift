@@ -108,7 +108,7 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
             // a Pokémon Jump game played on the watch: pay its coins here
             Task { @MainActor in
                 let r = GameStore.shared.finishPokeJump(score: message["score"] as? Int ?? 0, jumps: message["jumps"] as? Int ?? 0)
-                replyHandler(["coins": r.coins, "bonus": r.bonus, "record": r.record,
+                replyHandler(["coins": r.coins, "bonus": r.bonus, "record": r.record, "jumpRecord": r.jumpRecord,
                               "snapshot": (try? JSONEncoder().encode(GameStore.shared.snapshot)) ?? Data()])
             }
             return

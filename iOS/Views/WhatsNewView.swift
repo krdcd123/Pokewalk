@@ -6,6 +6,11 @@ enum WhatsNew {
     struct Note { let build: Int; let items: [String] }
 
     static let notes: [Note] = [
+        Note(build: 231, items: [
+            "Smoother all round: screens only redraw when something they show actually changes. Turning the map no longer redraws the whole home screen, and sprites you've already seen appear instantly.",
+            "Pokémon Jump keeps your most jumps in one game alongside your high score, and tells you when you beat it (on the watch too).",
+            "Shiny hunting at the Game Corner: every prize Pokémon can be shiny. Not shiny? Soft reset to get your coins back and roll again. Each prize counts its resets and the shinies you've found.",
+        ]),
         Note(build: 230, items: [
             "Hurdle Dash now looks like a Gen 3 game: Emerald's font and text boxes, party icons that run, trees, a picket fence and a dirt track.",
             "Hurdle Dash runs more smoothly. Tap a lane on the screen, or use the three buttons with your Pokémon's icons underneath.",

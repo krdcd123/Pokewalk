@@ -290,7 +290,7 @@ struct ActiveLure: Codable, Equatable {
     var endsAt: Date
 }
 
-struct GameState: Codable {
+struct GameState: Codable, Equatable {
     var version = 2
     var trainer = Trainer.new(named: "Trainer")
     var pokemon: [OwnedPokemon] = []

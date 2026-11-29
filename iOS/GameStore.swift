@@ -206,8 +206,14 @@ final class GameStore: ObservableObject {
         return nil
     }
 
+    /// Every change to the game goes through here. The whole app watches `state`, so it's only replaced (and
+    /// saved, and sent to the watch) when something really changed — redrawing every screen for a no-op
+    /// was a big part of the lag.
     private func mutate(_ change: (inout GameState) -> Void) {
-        change(&state)
+        var s = state
+        change(&s)
+        guard s != state else { return }
+        state = s
         save()
     }
 
@@ -351,8 +357,9 @@ final class GameStore: ObservableObject {
         let today = Calendar.current.startOfDay(for: .now)
         let raw = await engine.steps(onDay: today)
         let workout = min(raw, await StepCounter.shared.nonWalkingWorkoutSteps(onDay: today))
-        workoutStepsToday = workout
-        stepsToday = max(0, raw - workout)
+        if workoutStepsToday != workout { workoutStepsToday = workout }
+        let steps = max(0, raw - workout)
+        if stepsToday != steps { stepsToday = steps }
     }
 
     func tick() async {
@@ -391,7 +398,11 @@ final class GameStore: ObservableObject {
             let total = max(0, raw - max(0, workout - skipped))
             // Today's step count is your real total (same as Apple Health / your watch) minus steps the watch counted
             // during non-walking workouts. Steps left out of rewards while cycling don't lower it again.
-            if day == today { stepsToday = max(0, raw - min(raw, workout)); workoutStepsToday = min(raw, workout) }
+            if day == today {
+                let steps = max(0, raw - min(raw, workout)), w = min(raw, workout)
+                if stepsToday != steps { stepsToday = steps }
+                if workoutStepsToday != w { workoutStepsToday = w }
+            }
             // Days we haven't seen yet count from midnight, unless they're before the game started.
             let processed = ledger[key] ?? ((gameExisted && day >= startedDay) ? 0 : total)
             ledger[key] = max(processed, total)
@@ -403,19 +414,24 @@ final class GameStore: ObservableObject {
             }
         }
         if !skippedNow.isEmpty {
-            for (k, n) in skippedNow { state.cyclingSkipped[k, default: 0] += n }
-            state.cyclingSkipped = state.cyclingSkipped.filter { k, _ in ledger[k] != nil }
+            var skipped = state.cyclingSkipped
+            for (k, n) in skippedNow { skipped[k, default: 0] += n }
+            skipped = skipped.filter { k, _ in ledger[k] != nil }
+            if skipped != state.cyclingSkipped { state.cyclingSkipped = skipped }
         }
         // Keep the ledger small.
         let keep = Set([yesterday, today].map { TrackStore.key(for: $0) })
         ledger = ledger.filter { keep.contains($0.key) }
-        metersToday = await engine.distanceToday()
+        let meters = await engine.distanceToday()
+        if meters != metersToday { metersToday = meters }
         // Distance since last sync goes to the buddy (counted the same way as steps).
         let todayKey = TrackStore.key(for: today)
         let creditedMeters = state.distanceLedger[todayKey] ?? 0
         // Distance while cycling doesn't go to your buddy either
         let newMeters = cyclingNow ? 0 : max(0, metersToday - creditedMeters)
-        if cyclingNow { state.distanceLedger[todayKey] = max(creditedMeters, metersToday) }
+        if cyclingNow, state.distanceLedger[todayKey] != max(creditedMeters, metersToday) {
+            state.distanceLedger[todayKey] = max(creditedMeters, metersToday)
+        }
 
         guard newSteps > 0 else {
             if ledger != state.stepLedger { state.stepLedger = ledger; save() } else { pushOutward() }
@@ -436,8 +452,7 @@ final class GameStore: ObservableObject {
         s.stepLedger = ledger
         s.distanceLedger = [todayKey: max(creditedMeters, metersToday)]
         let outcome = GameRules.apply(steps: newSteps, meters: newMeters, to: &s, context: context)
-        state = s
-        save()
+        if s != state { state = s; save() }
         report(outcome)
     }
 
@@ -1279,21 +1294,29 @@ final class GameStore: ObservableObject {
         return r
     }
 
-    func finishPokeJump(score: Int, jumps: Int) -> (coins: Int, bonus: Int, record: Bool) {
-        var r = (coins: 0, bonus: 0, record: false)
+    func finishPokeJump(score: Int, jumps: Int) -> (coins: Int, bonus: Int, record: Bool, jumpRecord: Bool) {
+        var r = (coins: 0, bonus: 0, record: false, jumpRecord: false)
         mutate { r = GameCornerRules.finish(score: score, jumps: jumps, in: &$0) }
         return r
     }
 
-    func exchangePrize(_ p: GameCornerRules.Prize) -> Bool {
-        var ok = false
+    /// Exchanges coins for a prize; for a Pokémon prize, returns the Pokémon (to reveal / soft reset).
+    func exchangePrize(_ p: GameCornerRules.Prize) -> (ok: Bool, mon: OwnedPokemon?) {
+        var r: (ok: Bool, mon: OwnedPokemon?) = (false, nil)
         mutate { s in
             let trainer = s.trainer, settings = s.settings
-            ok = GameCornerRules.exchange(p, in: &s) { sp, lv in
+            r = GameCornerRules.exchange(p, in: &s) { sp, lv in
                 GameRules.makePokemon(species: sp, level: lv, ball: .poke, trainer: trainer, settings: settings,
                                       location: nil, note: "Game Corner prize")
             }
         }
+        return r
+    }
+
+    /// Takes back a prize Pokémon you just got (coins refunded) — for shiny hunting.
+    func softResetPrize(_ p: GameCornerRules.Prize, mon id: UUID) -> Bool {
+        var ok = false
+        mutate { ok = GameCornerRules.softReset(p, mon: id, in: &$0) }
         return ok
     }
 

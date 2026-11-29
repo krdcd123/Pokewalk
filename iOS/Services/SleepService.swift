@@ -370,9 +370,8 @@ final class MotionSleep {
 
     func clearCache() { cache = [:] }
 
-    private func key(_ day: Date) -> String {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: day)
-    }
+    private static let dayFormatter: DateFormatter = { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f }()
+    private func key(_ day: Date) -> String { Self.dayFormatter.string(from: day) }
 
     func night(for day: Date) async -> SleepNight? {
         let day = Calendar.current.startOfDay(for: day)

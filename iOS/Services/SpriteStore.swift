@@ -277,6 +277,7 @@ final class SpriteStore {
             count += 1
         }
         GIFCache.shared.removeAll()
+        SpriteMemo.removeAll()
         if kind == .icons { try? FileManager.default.removeItem(at: SharedStore.iconsDir) }
         return count
     }
@@ -287,6 +288,7 @@ final class SpriteStore {
             try? FileManager.default.createDirectory(at: cacheRoot.appendingPathComponent(k.rawValue), withIntermediateDirectories: true)
         }
         GIFCache.shared.removeAll()
+        SpriteMemo.removeAll()
     }
 }
 
@@ -329,6 +331,15 @@ struct AnimatedSprite: View {
 
     @State private var image: UIImage?
 
+    private var memoKey: String { "\(speciesID)-\(shiny)-\(kind?.rawValue ?? "")" }
+
+    init(speciesID: Int, shiny: Bool = false, kind: SpriteStore.Kind? = nil, hop: Bool = false, hopFrame: Double = 0.22, hopPhase: Int = 0) {
+        self.speciesID = speciesID; self.shiny = shiny; self.kind = kind
+        self.hop = hop; self.hopFrame = hopFrame; self.hopPhase = hopPhase
+        // already decoded once: show it straight away (no spinner, no second trip through the cache)
+        _image = State(initialValue: SpriteMemo["\(speciesID)-\(shiny)-\(kind?.rawValue ?? "")"])
+    }
+
     var body: some View {
         Group {
             if let image {
@@ -338,7 +349,8 @@ struct AnimatedSprite: View {
             }
         }
         .spriteHitArea()
-        .task(id: "\(speciesID)-\(shiny)-\(kind?.rawValue ?? "")") {
+        .task(id: memoKey) {
+            if let hit = SpriteMemo[memoKey] { if image !== hit { image = hit }; return }
             var k = kind ?? (shiny ? .shiny : .front)
             if k == .icons && shiny { k = .iconsShiny }
             var url = await SpriteStore.shared.url(k, speciesID: speciesID)
@@ -347,14 +359,33 @@ struct AnimatedSprite: View {
             if url == nil && (k == .back || k == .backShiny) { url = await SpriteStore.shared.url(shiny ? .shiny : .front, speciesID: speciesID) }
             if url == nil { url = await SpriteStore.shared.url(.icons, speciesID: speciesID) }
             guard let url else { return }
-            image = await Task.detached { GIFCache.shared.image(at: url) }.value
+            let key = memoKey
+            let img = await Task.detached { GIFCache.shared.image(at: url) }.value
+            if let img { SpriteMemo[key] = img }
+            image = img
         }
     }
+}
+
+/// Decoded sprites by what was asked for, so a sprite that's been shown once appears instantly next time.
+/// (Bounded, so a long scroll through the Pokédex can't fill memory with animated sprites.)
+enum SpriteMemo {
+    private static let cache: NSCache<NSString, UIImage> = { let c = NSCache<NSString, UIImage>(); c.countLimit = 160; return c }()
+    static subscript(_ key: String) -> UIImage? {
+        get { cache.object(forKey: key as NSString) }
+        set { if let newValue { cache.setObject(newValue, forKey: key as NSString) } else { cache.removeObject(forKey: key as NSString) } }
+    }
+    static func removeAll() { cache.removeAllObjects() }
 }
 
 struct ItemSprite: View {
     let key: String
     @State private var image: UIImage?
+
+    init(key: String) {
+        self.key = key
+        _image = State(initialValue: SpriteMemo["item-" + key])
+    }
     var body: some View {
         Group {
             if let image { PixelImageView(image: image) }
@@ -363,8 +394,11 @@ struct ItemSprite: View {
         }
         .spriteHitArea()
         .task(id: key) {
+            if let hit = SpriteMemo["item-" + key] { if image !== hit { image = hit }; return }
             guard let url = await SpriteStore.shared.itemURL(key) else { return }
-            image = await Task.detached { GIFCache.shared.image(at: url) }.value
+            let img = await Task.detached { GIFCache.shared.image(at: url) }.value
+            if let img { SpriteMemo["item-" + key] = img }
+            image = img
         }
     }
 }

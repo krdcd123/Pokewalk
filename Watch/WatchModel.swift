@@ -265,7 +265,8 @@ final class WatchModel: NSObject, ObservableObject {
             ingest(r["snapshot"] as? Data)
             let coins = (r["coins"] as? Int ?? 0) + (r["bonus"] as? Int ?? 0)
             let record = r["record"] as? Bool ?? false
-            return (record ? "New record! " : "") + "+\(coins) coin\(coins == 1 ? "" : "s")"
+            let jumpRecord = r["jumpRecord"] as? Bool ?? false
+            return (record ? "New record! " : jumpRecord ? "Most jumps yet! " : "") + "+\(coins) coin\(coins == 1 ? "" : "s")"
         }
         guard WCSession.default.activationState == .activated else { return "Couldn't reach your iPhone" }
         WCSession.default.transferUserInfo(msg)     // paid when the phone next wakes

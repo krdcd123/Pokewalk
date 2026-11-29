@@ -180,8 +180,13 @@ enum SharedStore {
     private static var snapshotFile: URL { containerURL.appendingPathComponent("watchSnapshot.json") }
 
     /// Saved twice (App Group defaults and a file in the App Group container), so the complications can always read it.
+    nonisolated(unsafe) private static var lastSavedSnapshot: Data?
+
     static func saveSnapshot(_ snap: WatchSnapshot) {
         guard let data = try? JSONEncoder().encode(snap) else { return }
+        // unchanged since the last save: skip the disk writes (this runs every step check)
+        if data == lastSavedSnapshot { return }
+        lastSavedSnapshot = data
         defaults.set(data, forKey: snapshotKey)
         defaults.synchronize()
         try? data.write(to: snapshotFile, options: .atomic)

@@ -22,18 +22,28 @@ struct MapHomeView: View {
     /// so the map keeps whatever zoom you chose when menus close or you come back to the app.
     @State private var following = true
     @AppStorage("mapZoomDistance") private var zoomDistance: Double = 900
-    @State private var lastCamera: MapCamera?
+    /// Bookkeeping that changes with every camera move / GPS fix but doesn't change what's drawn: kept in a
+    /// plain object so updating it doesn't redraw the whole map screen.
+    @State private var scratch = MapScratch()
+    private var lastCamera: MapCamera? {
+        get { scratch.lastCamera }
+        nonmutating set { scratch.lastCamera = newValue }
+    }
     /// Set once the map has zoomed in on you after launch (until then it may be showing the whole country
     /// while it waits for your location, and that zoom mustn't be kept).
     @State private var didInitialZoom = false
     /// Heading-up: recent fixes, to tell when you're walking in a straight line (and which way)
     @AppStorage("mapHeadingUp") private var headingUp = true
-    @State private var recentFixes: [CLLocation] = []
+    private var recentFixes: [CLLocation] {
+        get { scratch.recentFixes }
+        nonmutating set { scratch.recentFixes = newValue }
+    }
     @State private var walkHeading: Double?
     /// Tapped the compass: north stays up until you tap the location button again.
     @State private var northUp = false
-    /// The map's current rotation (for the compass needle).
-    @State private var mapHeading: Double = 0
+    /// The map's current rotation (for the compass needle). Kept outside this view's state: it changes on every
+    /// frame while the map turns, and only the compass needs to redraw for it.
+    private let heading = MapHeading.shared
 
     /// Compass: put north back at the top.
     private func pointNorth() {
@@ -46,7 +56,7 @@ struct MapHomeView: View {
         guard let centre else { return }
         let cam = MapCamera(centerCoordinate: centre, distance: lastCamera?.distance ?? zoomDistance,
                             heading: 0, pitch: lastCamera?.pitch ?? 0)
-        withAnimation(.smooth(duration: 0.6)) { camera = .camera(cam); mapHeading = 0 }
+        withAnimation(.smooth(duration: 0.6)) { camera = .camera(cam); heading.degrees = 0 }
     }
 
     /// The way you're heading, if the last ~25–60 m have been a straight line (nil while turning or standing).
@@ -167,21 +177,7 @@ struct MapHomeView: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel(showCaught ? "Hide caught Pokémon" : "Show caught Pokémon")
                             // Compass: shows while the map is turned; tap to put north at the top
-                            if Self.angle(mapHeading, 0) > 2 {
-                                Button(action: pointNorth) {
-                                    Image(systemName: "location.north.line.fill")
-                                        .font(.system(size: 18, weight: .bold))
-                                        .foregroundStyle(.white, .red)
-                                        .rotationEffect(.degrees(-mapHeading))
-                                        .frame(width: 48, height: 48)
-                                        .contentShape(Circle())
-                                        .glassCircle()
-                                        .shadow(color: .black.opacity(0.25), radius: 5, y: 2)
-                                }
-                                .buttonStyle(.plain)
-                                .transition(.scale.combined(with: .opacity))
-                                .accessibilityLabel("Compass: point north")
-                            }
+                            CompassButton(action: pointNorth)
                             Button {
                                 northUp = false          // back to following the way you walk
                                 followMe()
@@ -374,18 +370,21 @@ struct MapHomeView: View {
         .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
         .mapControls { }
         .onMapCameraChange(frequency: .continuous) { ctx in
-            if abs(ctx.camera.heading - mapHeading) > 1 { mapHeading = ctx.camera.heading }
+            if abs(ctx.camera.heading - heading.degrees) > 1 { heading.degrees = ctx.camera.heading }
         }
         // Always keep you in view: if you pan away, it glides back to you after a few seconds
         .onMapCameraChange(frequency: .onEnd) { ctx in
             lastCamera = ctx.camera
             guard didInitialZoom else { return }
             // Pinch-zooming sets the zoom we keep from now on (sane range only, so a glitchy frame can't stick)
-            if (80...20_000).contains(ctx.camera.distance) { zoomDistance = ctx.camera.distance }
+            if (80...20_000).contains(ctx.camera.distance), abs(ctx.camera.distance - zoomDistance) > zoomDistance * 0.01 {
+                zoomDistance = ctx.camera.distance
+            }
             // Did you pan away from yourself? Then stop following, and glide back after a few seconds.
             if let me = tracker.currentLocation() {
                 let centre = CLLocation(latitude: ctx.camera.centerCoordinate.latitude, longitude: ctx.camera.centerCoordinate.longitude)
-                following = centre.distance(from: me) < max(25, ctx.camera.distance * 0.05)
+                let near = centre.distance(from: me) < max(25, ctx.camera.distance * 0.05)
+                if near != following { following = near }
             }
             refollowTask?.cancel()
             guard !following else { return }
@@ -1277,4 +1276,46 @@ struct SeasonChip: View {
         .glassCapsule()
         .shadow(color: .black.opacity(0.25), radius: 5, y: 2)
     }
+}
+
+
+/// The map's rotation, shared with the compass button only.
+@MainActor
+final class MapHeading: ObservableObject {
+    static let shared = MapHeading()
+    @Published var degrees: Double = 0
+}
+
+/// Shows while the map is turned; tap to put north back at the top.
+private struct CompassButton: View {
+    @ObservedObject private var heading = MapHeading.shared
+    let action: () -> Void
+
+    var body: some View {
+        let turned = MapHomeView.angle(heading.degrees, 0) > 2
+        Group {
+            if turned {
+                Button(action: action) {
+                    Image(systemName: "location.north.line.fill")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(.white, .red)
+                        .rotationEffect(.degrees(-heading.degrees))
+                        .frame(width: 48, height: 48)
+                        .contentShape(Circle())
+                        .glassCircle()
+                        .shadow(color: .black.opacity(0.25), radius: 5, y: 2)
+                }
+                .buttonStyle(.plain)
+                .transition(.scale.combined(with: .opacity))
+                .accessibilityLabel("Compass: point north")
+            }
+        }
+        .animation(.spring(duration: 0.3), value: turned)
+    }
+}
+
+/// See MapHomeView.scratch.
+final class MapScratch {
+    var lastCamera: MapCamera?
+    var recentFixes: [CLLocation] = []
 }

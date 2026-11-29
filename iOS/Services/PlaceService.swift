@@ -128,8 +128,9 @@ final class HereName: ObservableObject {
             last = loc
             // "12 High Street" → "High Street"; parks, stations etc. use their own name
             let place = m.areasOfInterest?.first ?? m.thoroughfare ?? m.name ?? m.subLocality
-            street = place
-            area = [m.subLocality, m.locality].compactMap { $0 }.filter { $0 != place }.removingDuplicates().first
+            let newArea = [m.subLocality, m.locality].compactMap { $0 }.filter { $0 != place }.removingDuplicates().first
+            if street != place { street = place }
+            if area != newArea { area = newArea }
         }
     }
 }
