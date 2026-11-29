@@ -68,7 +68,7 @@ struct GameCornerView: View {
                     }
                     .pickerStyle(.segmented)
                     .onChange(of: prizeTab) { _, _ in SoundKit.shared.play(.select) }
-                    ForEach(GameCornerRules.prizes.filter { ($0.speciesID != nil) == (prizeTab == 0) }) { p in
+                    ForEach(GameCornerRules.prizes.filter { ($0.speciesID != nil) == (prizeTab == 0) }.sorted { $0.price < $1.price }) { p in
                         let afford = g.coins >= p.price
                         HStack(spacing: 12) {
                             Group {
