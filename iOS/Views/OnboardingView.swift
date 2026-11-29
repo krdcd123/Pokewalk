@@ -48,7 +48,7 @@ struct OnboardingView: View {
                                 .overlay(RoundedRectangle(cornerRadius: 18).stroke(chosen ? Color(hex: t.cardHex) : .clear, lineWidth: 3))
                                 .scaleEffect(chosen ? 1.04 : 1)
                             }
-                            .buttonStyle(.press)
+                            .buttonStyle(.plain)
                         }
                     }
 
@@ -104,7 +104,7 @@ struct OnboardingView: View {
                                 .glassCard(18, tint: starter == id ? Color(sp.primaryType) : nil)
                                 .overlay(RoundedRectangle(cornerRadius: 18).stroke(starter == id ? Color(sp.primaryType) : .clear, lineWidth: 3))
                             }
-                            .buttonStyle(.press)
+                            .buttonStyle(.plain)
                         }
                         // Reset sits right after Eevee, so you can hunt one-handed
                         Button(action: reset) {
@@ -122,7 +122,7 @@ struct OnboardingView: View {
                             .glassCard(18, tint: Theme.teal)
                             .contentShape(RoundedRectangle(cornerRadius: 18))
                         }
-                        .buttonStyle(.press)
+                        .buttonStyle(.plain)
                         .accessibilityLabel("Reset starters, \(resets) resets so far")
                     }
 

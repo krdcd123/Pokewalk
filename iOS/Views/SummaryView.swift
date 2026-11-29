@@ -191,7 +191,7 @@ struct SummaryView: View {
                 .contentShape(Capsule())
                 .glassCapsule(tint: filled ? Theme.teal : nil, interactive: true)
         }
-        .buttonStyle(.press)
+        .buttonStyle(.plain)
     }
 
     private func evolutionText(_ mon: OwnedPokemon) -> String {
@@ -270,7 +270,7 @@ private struct HeldItemsCard: View {
                     .background(Theme.teal.opacity(0.75), in: Capsule())
                     .contentShape(Capsule())
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
         }
         .foregroundStyle(Theme.ink)
         .padding(16)

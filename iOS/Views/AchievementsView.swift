@@ -29,7 +29,7 @@ struct AchievementsView: View {
                                     .padding(.horizontal, 12).padding(.vertical, 8)
                                     .glassCapsule(tint: Color(hex: 0xF5A623), interactive: true)
                             }
-                            .buttonStyle(.press)
+                            .buttonStyle(.plain)
                         }
                     }
                     ProgressView(value: Double(done), total: Double(all.count)).tint(.yellow)
@@ -109,7 +109,7 @@ struct AchievementsView: View {
                         .padding(.horizontal, 12).padding(.vertical, 8)
                         .glassCapsule(tint: Color(hex: 0xF5A623), interactive: true)
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.plain)
                 .overlay(alignment: .topTrailing) { Circle().fill(.red).frame(width: 9, height: 9).offset(x: 2, y: -2) }
             }
         }

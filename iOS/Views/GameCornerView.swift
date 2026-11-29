@@ -48,7 +48,7 @@ struct GameCornerView: View {
                             .frame(maxWidth: .infinity).padding(.vertical, 12)
                             .glassCapsule(tint: Color(hex: 0x4CAF50), interactive: true)
                     }
-                    .buttonStyle(.press)
+                    .buttonStyle(.plain)
                     .disabled(store.state.buddy == nil)
                 }
                 .padding(14)
@@ -92,7 +92,7 @@ struct GameCornerView: View {
                                     .padding(.horizontal, 10).padding(.vertical, 7)
                                     .background(afford ? Color(hex: 0xC9962A).opacity(0.9) : .white.opacity(0.1), in: Capsule())
                             }
-                            .buttonStyle(.press)
+                            .buttonStyle(.plain)
                             .disabled(!afford)
                         }
                     }
@@ -307,7 +307,7 @@ struct PokeJumpView: View {
                     Text("Done").font(.rounded(16, .heavy)).foregroundStyle(.white)
                         .frame(maxWidth: .infinity).padding(.vertical, 12).glassCapsule(interactive: true)
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.plain)
             }
         }
         .padding(22)

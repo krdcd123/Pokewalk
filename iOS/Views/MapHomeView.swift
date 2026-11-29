@@ -136,7 +136,7 @@ struct MapHomeView: View {
                                     Haptics.tap(); SoundKit.shared.play(.menuOpen)
                                     withAnimation(.spring(duration: 0.4)) { sheet = .garden }
                                 } label: { GardenTimerChip(readyAt: ready) }
-                                .buttonStyle(.press)
+                                .buttonStyle(.plain)
                                 .transition(.scale.combined(with: .opacity))
                                 .accessibilityLabel("Garden timer")
                             }
@@ -146,7 +146,7 @@ struct MapHomeView: View {
                                     Haptics.tap(); SoundKit.shared.play(.menuOpen)
                                     withAnimation(.spring(duration: 0.4)) { sheet = .ranch }
                                 } label: { RanchTimerChip(date: r.date, building: r.building) }
-                                .buttonStyle(.press)
+                                .buttonStyle(.plain)
                                 .transition(.scale.combined(with: .opacity))
                                 .accessibilityLabel("Ranch timer")
                             }
@@ -164,7 +164,7 @@ struct MapHomeView: View {
                                     .glassCircle(tint: showCaught ? Theme.orange : nil)
                                     .shadow(color: .black.opacity(0.25), radius: 5, y: 2)
                             }
-                            .buttonStyle(.press)
+                            .buttonStyle(.plain)
                             .accessibilityLabel(showCaught ? "Hide caught Pokémon" : "Show caught Pokémon")
                             // Compass: shows while the map is turned; tap to put north at the top
                             if Self.angle(mapHeading, 0) > 2 {
@@ -178,7 +178,7 @@ struct MapHomeView: View {
                                         .glassCircle()
                                         .shadow(color: .black.opacity(0.25), radius: 5, y: 2)
                                 }
-                                .buttonStyle(.press)
+                                .buttonStyle(.plain)
                                 .transition(.scale.combined(with: .opacity))
                                 .accessibilityLabel("Compass: point north")
                             }
@@ -194,7 +194,7 @@ struct MapHomeView: View {
                                     .glassCircle(tint: following ? Theme.teal : nil)
                                     .shadow(color: .black.opacity(0.25), radius: 5, y: 2)
                             }
-                            .buttonStyle(.press)
+                            .buttonStyle(.plain)
                             .accessibilityLabel("Centre on my location")
                         }
                     }
@@ -349,7 +349,7 @@ struct MapHomeView: View {
                     Button { withAnimation(.spring(duration: 0.35)) { infoID = mon.id } } label: {
                         MapPin(speciesID: mon.speciesID, ring: Theme.orange, shiny: mon.isShiny)
                     }
-                    .buttonStyle(.press)
+                    .buttonStyle(.plain)
                 }.annotationTitles(.hidden)
             }
             ForEach(store.state.pending.filter { $0.location != nil }) { enc in
@@ -366,7 +366,7 @@ struct MapHomeView: View {
                     Button(action: zoomInOnMe) {
                         BuddyMarker(speciesID: store.state.buddy?.speciesID, shiny: store.state.buddy?.isShiny ?? false)
                     }
-                    .buttonStyle(.press)
+                    .buttonStyle(.plain)
                     .accessibilityLabel("Zoom in on me")
                 }.annotationTitles(.hidden)
             }
@@ -495,7 +495,7 @@ struct MapHomeView: View {
                 }
                 .contentShape(RoundedRectangle(cornerRadius: 20))
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.plain)
                 .accessibilityLabel("Today's journal")
 
                 // Now playing: tap to mute / play the route music
@@ -536,7 +536,7 @@ struct MapHomeView: View {
                 .frame(width: 150)
                 .contentShape(RoundedRectangle(cornerRadius: 20))
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.plain)
                 .accessibilityLabel("You're at \(here.street ?? "an unknown place"). " + (otherMusic.track.map { "\($0.app) is playing \($0.title) by \($0.artist)." }
                                     ?? sound.nowPlaying.map { "Now playing \($0). Tap to mute." } ?? "Music off. Tap to play."))
             }
@@ -636,7 +636,7 @@ struct MapHomeView: View {
                         }
                         .shadow(color: .black.opacity(0.3), radius: 6, y: 3)
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.plain)
                 .accessibilityLabel("Party")
 
                 Spacer()
@@ -650,7 +650,7 @@ struct MapHomeView: View {
                         .glassCircle(tint: Color(hex: 0xE04A3F))
                         .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.plain)
                 .accessibilityLabel("Main menu")
 
                 Spacer()
@@ -673,7 +673,7 @@ struct MapHomeView: View {
                         }
                         .shadow(color: .black.opacity(0.3), radius: 6, y: 3)
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.plain)
                 .accessibilityLabel("Wild Pokémon waiting: \(store.state.pending.count)")
                 // A lure going: a little timer bubble above the wild Pokémon button
                 .overlay(alignment: .top) {
@@ -681,7 +681,7 @@ struct MapHomeView: View {
                         Button { withAnimation(.spring(duration: 0.4)) { sheet = .encounters } } label: {
                             LureTimerBubble(lure: lure)
                         }
-                        .buttonStyle(.press)
+                        .buttonStyle(.plain)
                         .offset(y: -66)
                         .transition(.scale.combined(with: .opacity))
                         .accessibilityLabel("Lure timer")
@@ -903,7 +903,7 @@ struct MapPanel<Content: View>: View {
                             .contentShape(Circle())
                             .glassCircle()
                     }
-                    .buttonStyle(.press)
+                    .buttonStyle(.plain)
                     .accessibilityLabel("Close")
                     .padding(.top, 8)
                     .padding(.bottom, 30)
@@ -956,7 +956,7 @@ struct CaughtPinCard: View {
                     .frame(maxWidth: .infinity).frame(height: 46)
                     .glassCapsule(tint: Theme.teal, interactive: true)
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
         }
         .foregroundStyle(.white)
         .padding(18)
@@ -1107,7 +1107,7 @@ struct WorkoutCompleteCard: View {
                     .frame(maxWidth: .infinity).frame(height: 48)
                     .glassCapsule(tint: Theme.teal, interactive: true)
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
         }
         .padding(20)
         .frame(maxWidth: 360)
@@ -1192,7 +1192,7 @@ struct WorkoutPickerPopup: View {
                         Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
                             .frame(width: 38, height: 38).glassCircle()
                     }
-                    .buttonStyle(.press)
+                    .buttonStyle(.plain)
                 }
                 if let kind = workout.kind, let live = workout.live {
                     VStack(spacing: 14) {
@@ -1220,7 +1220,7 @@ struct WorkoutPickerPopup: View {
                                     .glassCapsule(tint: Color(hex: 0xE04A3F), interactive: true)
                             }
                         }
-                        .buttonStyle(.press)
+                        .buttonStyle(.plain)
                         Text(kind.countsSteps ? "Steps still count as walking during this workout."
                                               : "Step rewards are paused until you end it.")
                             .font(.rounded(12)).foregroundStyle(Theme.inkSoft)
@@ -1244,7 +1244,7 @@ struct WorkoutPickerPopup: View {
                                             .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                                     }
                                 }
-                                .buttonStyle(.press)
+                                .buttonStyle(.plain)
                             }
                         }
                         .padding(.vertical, 6)

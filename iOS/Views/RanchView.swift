@@ -28,7 +28,7 @@ struct RanchView: View {
                             .frame(maxWidth: .infinity).frame(height: 54)
                             .glassCapsule(tint: Theme.teal, interactive: true)
                     }
-                    .buttonStyle(.press)
+                    .buttonStyle(.plain)
                 }
             }
             .padding()
@@ -173,7 +173,7 @@ struct RanchView: View {
                             .padding(.horizontal, 12).padding(.vertical, 6)
                             .glassCapsule(tint: Theme.teal, interactive: true)
                     }
-                    .buttonStyle(.press)
+                    .buttonStyle(.plain)
                 }
             }
             if workers.isEmpty {
@@ -208,7 +208,7 @@ struct RanchView: View {
                     Image(systemName: "xmark").font(.system(size: 13, weight: .heavy)).foregroundStyle(.white)
                         .frame(width: 30, height: 30).glassCircle()
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.plain)
                 .accessibilityLabel("Send \(mon.name) back to the PC")
             }
         }
@@ -253,7 +253,7 @@ struct RanchView: View {
                             .frame(maxWidth: .infinity).frame(height: 46)
                             .glassCapsule(tint: Color(hex: 0xF5A623), interactive: true)
                     }
-                    .buttonStyle(.press)
+                    .buttonStyle(.plain)
                 } else {
                     let total = end.timeIntervalSince(store.ranch.shiftStart ?? end)
                     VStack(alignment: .leading, spacing: 6) {
@@ -271,7 +271,7 @@ struct RanchView: View {
                                 .frame(maxWidth: .infinity).frame(height: 38)
                                 .glassCapsule(interactive: true)
                         }
-                        .buttonStyle(.press)
+                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -293,7 +293,7 @@ struct RanchView: View {
                     .frame(maxWidth: .infinity).frame(height: 46)
                     .glassCapsule(tint: Theme.teal, interactive: true)
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
         }
     }
 
@@ -334,7 +334,7 @@ struct RanchView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
 
             if traitsOpen {
                 VStack(alignment: .leading, spacing: 10) {
@@ -443,7 +443,7 @@ struct RanchView: View {
                                     .frame(maxWidth: .infinity).frame(height: 46)
                                     .glassCapsule(tint: Color(hex: 0xF5A623), interactive: true)
                             }
-                            .buttonStyle(.press)
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -466,7 +466,7 @@ struct RanchView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
             if builtOpen {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(RanchProject.all) { p in
@@ -535,7 +535,7 @@ struct RanchView: View {
                     .frame(maxWidth: .infinity).frame(height: 46)
                     .glassCapsule(tint: afford ? Theme.teal : nil, interactive: afford)
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
             .disabled(!afford)
         }
     }
@@ -746,14 +746,14 @@ struct RanchHouseView: View {
                             .frame(maxWidth: .infinity).frame(height: 44)
                             .glassCapsule(tint: decorating ? Theme.teal : nil, interactive: true)
                     }
-                    .buttonStyle(.press)
+                    .buttonStyle(.plain)
                     Button { SoundKit.shared.play(.select); shopping = true } label: {
                         Label("Furniture shop", systemImage: "cart.fill")
                             .font(.rounded(15, .heavy)).foregroundStyle(.white)
                             .frame(maxWidth: .infinity).frame(height: 44)
                             .glassCapsule(interactive: true)
                     }
-                    .buttonStyle(.press)
+                    .buttonStyle(.plain)
                 }
                 if decorating { inventory }
                 if store.ranch.has(7) { styles }
@@ -896,7 +896,7 @@ struct RanchHouseView: View {
                             .padding(6)
                             .background(RoundedRectangle(cornerRadius: 12).fill(selected == d.key ? Theme.teal.opacity(0.6) : .white.opacity(0.08)))
                         }
-                        .buttonStyle(.press)
+                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -925,7 +925,7 @@ struct RanchHouseView: View {
                             .padding(.horizontal, 12).padding(.vertical, 8)
                             .background(RoundedRectangle(cornerRadius: 12).fill(style == s.key ? Theme.teal.opacity(0.6) : .white.opacity(0.08)))
                         }
-                        .buttonStyle(.press)
+                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -954,7 +954,7 @@ private struct DecorShop: View {
                                     .padding(.horizontal, 10).padding(.vertical, 6)
                                     .background(Capsule().fill(category == c ? Theme.teal.opacity(0.7) : Color.secondary.opacity(0.15)))
                             }
-                            .buttonStyle(.press)
+                            .buttonStyle(.plain)
                         }
                     }
                     .padding(.horizontal)
@@ -988,7 +988,7 @@ private struct DecorShop: View {
                                 .padding(.horizontal, 10).padding(.vertical, 6)
                                 .background(Capsule().fill(store.state.money >= d.price ? Theme.teal.opacity(0.7) : Color.secondary.opacity(0.2)))
                         }
-                        .buttonStyle(.press)
+                        .buttonStyle(.plain)
                     }
                 }
             }

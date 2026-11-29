@@ -68,10 +68,8 @@ extension View {
 
     @ViewBuilder func glassCapsule(tint: Color? = nil, interactive: Bool = false) -> some View {
         if #available(iOS 26.0, *) {
-            // (Not Apple's .interactive() glass: inside a Button it sometimes swallowed the first tap.
-            //  Buttons get their press bounce from PressButtonStyle instead.)
             let base: Glass = tint.map { .regular.tint($0.opacity(0.55)) } ?? .regular
-            self.glassEffect(base, in: Capsule())
+            self.glassEffect(interactive ? base.interactive() : base, in: Capsule())
         } else {
             self.background((tint ?? .white).opacity(tint == nil ? 0.1 : 0.45), in: Capsule())
                 .background(.ultraThinMaterial, in: Capsule())
@@ -82,7 +80,7 @@ extension View {
     @ViewBuilder func glassCircle(tint: Color? = nil, interactive: Bool = true) -> some View {
         if #available(iOS 26.0, *) {
             let base: Glass = tint.map { .regular.tint($0.opacity(0.6)) } ?? .regular
-            self.glassEffect(base, in: Circle())
+            self.glassEffect(interactive ? base.interactive() : base, in: Circle())
         } else {
             self.background((tint ?? .white).opacity(tint == nil ? 0.1 : 0.5), in: Circle())
                 .background(.ultraThinMaterial, in: Circle())
@@ -136,7 +134,7 @@ struct GlassButton: View {
             .contentShape(Capsule())
             .glassCapsule(tint: tint, interactive: true)
         }
-        .buttonStyle(.press)
+        .buttonStyle(.plain)
     }
 }
 

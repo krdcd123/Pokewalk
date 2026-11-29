@@ -433,7 +433,7 @@ struct SafariView: View {
                     Image(systemName: "figure.run").font(.system(size: 34, weight: .bold))
                 }
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
             .disabled(!introDone || busy)
         }
         .padding(.horizontal, 12)

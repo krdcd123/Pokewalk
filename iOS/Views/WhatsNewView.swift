@@ -6,8 +6,10 @@ enum WhatsNew {
     struct Note { let build: Int; let items: [String] }
 
     static let notes: [Note] = [
+        Note(build: 220, items: [
+            "The Liquid Glass press effect is back on the buttons.",
+        ]),
         Note(build: 219, items: [
-            "Buttons respond on the first tap everywhere (the glass effect was sometimes swallowing taps) — they still squish when pressed.",
             "Game Corner: the prize counter has Pokémon and Items tabs, and Pokémon Jump uses the app's background.",
         ]),
         Note(build: 217, items: [
@@ -133,7 +135,7 @@ struct WhatsNewView: View {
                     .frame(maxWidth: .infinity).padding(.vertical, 12)
                     .glassCapsule(tint: Theme.teal, interactive: true)
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
         }
         .padding(22)
         .presentationDetents([.medium, .large])

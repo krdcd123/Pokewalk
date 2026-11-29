@@ -200,7 +200,7 @@ struct JournalView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.plain)
                 if encounters.isEmpty {
                     Text(showAllTime ? "No wild Pokémon yet — keep walking!" : "No wild Pokémon met this day.")
                         .font(.rounded(13)).foregroundStyle(Theme.inkSoft)
@@ -240,7 +240,7 @@ struct JournalView: View {
                         .cardStyle()
                         .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.teal, lineWidth: selected == e.id ? 2 : 0))
                     }
-                    .buttonStyle(.press)
+                    .buttonStyle(.plain)
                     .transition(.asymmetric(insertion: .move(edge: .top).combined(with: .opacity),
                                             removal: .move(edge: .top).combined(with: .opacity)))
                 }
@@ -292,7 +292,7 @@ struct JournalView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
             if list.isEmpty {
                 Text("Places you stay at for 10 minutes or more show up here, with how long you were there.")
                     .font(.rounded(13)).foregroundStyle(Theme.inkSoft)
@@ -493,7 +493,7 @@ struct JournalView: View {
                           systemImage: "photo.on.rectangle.angled")
                         .font(.rounded(14, .heavy)).frame(maxWidth: .infinity).padding(12)
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.plain)
                 .glassCard(16)
                 Text("PokéWalk only reads your photos to show them here — it never changes or uploads them.")
                     .font(.rounded(12)).foregroundStyle(Theme.inkSoft)

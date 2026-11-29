@@ -177,7 +177,7 @@ struct PCView: View {
             .overlay(alignment: .topTrailing) { if mon?.isShiny == true { Text("✨").font(.system(size: 9)).padding(2) } }
             .scaleEffect(isHeld ? 1.08 : 1)
         }
-        .buttonStyle(.press)
+        .buttonStyle(.plain)
         .contextMenu {
             if let mon, !moving { holdMenu(mon: mon, slot: slot) }
         }
@@ -271,7 +271,7 @@ struct PCView: View {
                     }
                     .cardStyle()
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.plain)
             }
             if hits.isEmpty { Text("No matches").foregroundStyle(Theme.inkSoft) }
         }

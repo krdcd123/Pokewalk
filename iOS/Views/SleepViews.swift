@@ -189,7 +189,7 @@ struct SleepPopupCard: View {
                         .frame(maxWidth: .infinity).frame(height: 46).glassCapsule(tint: Theme.teal, interactive: true)
                 }
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
         }
         .padding(20)
         .frame(maxWidth: 380)
@@ -264,7 +264,7 @@ struct DayNightToggle: View {
                             }
                         }
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.plain)
             }
         }
         .padding(3)

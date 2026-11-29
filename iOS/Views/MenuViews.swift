@@ -68,7 +68,7 @@ struct MainMenuView: View {
                     Color.clear.frame(height: 14)      // a bit more room under the title, so the tiles sit lower
                     if let buddy = store.state.buddy {
                         NavigationLink(value: Dest.summary(buddy.id)) { BuddyHeader(mon: buddy) }
-                            .buttonStyle(.press)
+                            .buttonStyle(.plain)
                     }
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 16) {
                         // the Battle Frontier joins the menu once you're Champion
@@ -85,7 +85,7 @@ struct MainMenuView: View {
                                 .contentShape(RoundedRectangle(cornerRadius: 24))
                                 .glassCard(24)
                             }
-                            .buttonStyle(.press)
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -232,7 +232,7 @@ struct PokedexView: View {
                             .frame(maxWidth: .infinity).padding(.vertical, 8)
                             .glassCard(14)
                         }
-                        .buttonStyle(.press)
+                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -1033,7 +1033,7 @@ extension BagItemRow {
                 .padding(.horizontal, 14).frame(height: 36)
                 .background(Theme.teal.opacity(0.75), in: Capsule())
         }
-        .buttonStyle(.press)
+        .buttonStyle(.plain)
     }
 }
 
@@ -1065,7 +1065,7 @@ private struct BagItemRow: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
 
             if expanded, RanchTickets.isTicket(key) {
                 Button {
@@ -1076,7 +1076,7 @@ private struct BagItemRow: View {
                         .frame(maxWidth: .infinity).frame(height: 38)
                         .background(Theme.teal.opacity(0.8), in: Capsule())
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.plain)
             } else if expanded, FieldItems.isField(key) {
                 Button {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -1090,7 +1090,7 @@ private struct BagItemRow: View {
                         .frame(maxWidth: .infinity).frame(height: 38)
                         .background(Theme.teal.opacity(0.8), in: Capsule())
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.plain)
             } else if expanded, let n = Fishing.lureBerries(key) {
                 Text("Picks the rarest of \(Fishing.lurePicks(berries: n)) wild Pokémon · +\(Fishing.lureLevelBonus(berries: n)) levels")
                     .font(.rounded(12, .heavy)).foregroundStyle(Theme.tealDark)
@@ -1100,7 +1100,7 @@ private struct BagItemRow: View {
                         .frame(maxWidth: .infinity).frame(height: 38)
                         .background(Theme.teal.opacity(store.state.activeLure == nil ? 0.8 : 0.3), in: Capsule())
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.plain)
                 .disabled(store.state.activeLure != nil)
             } else if expanded, let n = Fishing.baitBerries(key) {
                 let w = Fishing.tierWeights(berries: n), total = w.reduce(0, +)
@@ -1124,7 +1124,7 @@ private struct BagItemRow: View {
                             .background(.white.opacity(able ? 0.08 : 0.03), in: RoundedRectangle(cornerRadius: 12))
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.press)
+                        .buttonStyle(.plain)
                         .disabled(!able)
                         .opacity(able ? 1 : 0.55)
                     }
@@ -1235,7 +1235,7 @@ private struct BaitMaker: View {
                         .background(Theme.teal.opacity(0.3), in: RoundedRectangle(cornerRadius: 14))
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.press)
+                    .buttonStyle(.plain)
                 }
                 .glassRow()
             } header: {
@@ -1272,7 +1272,7 @@ private struct SwipeToSell: ViewModifier {
                             .background(Theme.orange, in: Capsule())
                             .opacity(min(1, Double(-dx / 50)))
                     }
-                    .buttonStyle(.press)
+                    .buttonStyle(.plain)
                 }
             }
             .simultaneousGesture(
@@ -1326,18 +1326,18 @@ private struct SellSheet: View {
                     Image(systemName: "minus").font(.system(size: 18, weight: .bold)).frame(width: 48, height: 48)
                         .glassCircle()
                 }
-                .buttonStyle(.press).disabled(n <= 1)
+                .buttonStyle(.plain).disabled(n <= 1)
                 Text("\(n)").font(.rounded(34, .black)).monospacedDigit().frame(minWidth: 70)
                     .contentTransition(.numericText())
                 Button { count = min(have, n + 1) } label: {
                     Image(systemName: "plus").font(.system(size: 18, weight: .bold)).frame(width: 48, height: 48)
                         .glassCircle()
                 }
-                .buttonStyle(.press).disabled(n >= have)
+                .buttonStyle(.plain).disabled(n >= have)
                 Button("All") { count = have }
                     .font(.rounded(14, .heavy)).padding(.horizontal, 14).frame(height: 40)
                     .glassCapsule()
-                    .buttonStyle(.press)
+                    .buttonStyle(.plain)
             }
             .animation(.snappy, value: n)
             HStack(spacing: 12) {
@@ -1345,7 +1345,7 @@ private struct SellSheet: View {
                     Text("Cancel").font(.rounded(16, .heavy)).frame(maxWidth: .infinity).frame(height: 50)
                         .glassCapsule()
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.plain)
                 Button {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     let earned = store.sell(key, count: n)
@@ -1356,7 +1356,7 @@ private struct SellSheet: View {
                         .frame(maxWidth: .infinity).frame(height: 50)
                         .glassCapsule(tint: Theme.orange)
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.plain)
                 .disabled(have == 0)
             }
         }
@@ -1488,7 +1488,7 @@ private struct FishingRodRow: View {
                         .background(Theme.teal.opacity(0.25), in: RoundedRectangle(cornerRadius: 12))
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.press)
+                    .buttonStyle(.plain)
                 }
                 if wait == 0 && !baits.isEmpty && !casting {
                     ForEach(baits, id: \.self) { key in
@@ -1503,7 +1503,7 @@ private struct FishingRodRow: View {
                             .background(Theme.teal.opacity(0.25), in: RoundedRectangle(cornerRadius: 12))
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.press)
+                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -1612,7 +1612,7 @@ struct ShopView: View {
                                 .padding(.horizontal, 12).padding(.vertical, 7)
                                 .background(can > 0 ? Theme.teal.opacity(0.9) : .white.opacity(0.1), in: Capsule())
                         }
-                        .buttonStyle(.press)
+                        .buttonStyle(.plain)
                         .disabled(can == 0)
                     }
                     .glassRow()
@@ -1655,7 +1655,7 @@ struct ShopView: View {
                                     .padding(.horizontal, 14).frame(height: 36)
                                     .background(afford ? Theme.teal.opacity(0.8) : .white.opacity(0.1), in: Capsule())
                             }
-                            .buttonStyle(.press)
+                            .buttonStyle(.plain)
                             .disabled(!afford)
                         }
                     }
@@ -1686,7 +1686,7 @@ struct ShopView: View {
                                     .padding(.horizontal, 12).padding(.vertical, 7)
                                     .background(Theme.teal.opacity(store.state.money >= entry.price ? 0.85 : 0.3), in: Capsule())
                             }
-                            .buttonStyle(.press)
+                            .buttonStyle(.plain)
                             .disabled(store.state.money < entry.price)
                         }
                         .glassRow()
@@ -1717,7 +1717,7 @@ struct ShopView: View {
                                 .padding(.horizontal, 14).frame(height: 36)
                                 .background(afford ? Theme.teal.opacity(0.8) : .white.opacity(0.1), in: Capsule())
                         }
-                        .buttonStyle(.press)
+                        .buttonStyle(.plain)
                         .disabled(!afford)
                     }
                 }
@@ -1746,7 +1746,7 @@ struct ShopView: View {
                             .padding(.horizontal, 14).frame(height: 36)
                             .background(canMystery ? Theme.orange.opacity(0.85) : .white.opacity(0.1), in: Capsule())
                     }
-                    .buttonStyle(.press).disabled(!canMystery)
+                    .buttonStyle(.plain).disabled(!canMystery)
                 }
                 .glassRow()
 
@@ -1767,7 +1767,7 @@ struct ShopView: View {
                                 .padding(.horizontal, 14).frame(height: 36)
                                 .background(afford ? Theme.teal.opacity(0.8) : .white.opacity(0.1), in: Capsule())
                         }
-                        .buttonStyle(.press).disabled(!afford)
+                        .buttonStyle(.plain).disabled(!afford)
                     }
                     .glassRow()
                 }
@@ -1825,7 +1825,7 @@ struct ShopView: View {
                                     .padding(.horizontal, 14).frame(height: 36)
                                     .background(store.state.money >= price ? Theme.teal.opacity(0.8) : .white.opacity(0.1), in: Capsule())
                             }
-                            .buttonStyle(.press)
+                            .buttonStyle(.plain)
                             .disabled(store.state.money < price)
                         }
                         .glassRow()
@@ -1879,7 +1879,7 @@ struct ShopView: View {
                     .padding(.horizontal, 12).padding(.vertical, 7)
                     .background(afford ? Color(hex: 0xC9962A).opacity(0.9) : .white.opacity(0.1), in: Capsule())
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
             .disabled(!afford)
         }
         .glassRow()
