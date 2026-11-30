@@ -6,6 +6,12 @@ enum WhatsNew {
     struct Note { let build: Int; let items: [String] }
 
     static let notes: [Note] = [
+        Note(build: 240, items: [
+            "New honey tree art: big round trees with golden Honey on the trunk when there's some to collect.",
+            "The honey grove now has 3 trees. You start with 1. Trees 2 (₽6,000) and 3 (₽15,000) show their price right in the grove, and the Hive panel has a button to buy the next one. Honey waiting in removed trees went to your Bag, and any extra trees you'd bought were refunded.",
+            "The Aroma Lady's and Beekeeper's cards are the same size, so nothing jumps when you swipe between the garden and the honey trees.",
+            "Battles: hold a move to see what it does (power, accuracy, effects and its Emerald description). In the switch list, hold a Pokémon to see its moves.",
+        ]),
         Note(build: 239, items: [
             "Fixed \"Berries ready!\" showing when nothing was ready. It came from plants left in patches you can't see; their berries have been returned to your Bag.",
             "Honey is no longer sold in the Poké Mart. Collect it from the Beekeeper's trees, or sometimes find it on walks.",

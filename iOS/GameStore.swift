@@ -238,6 +238,7 @@ final class GameStore: ObservableObject {
         }
         migrateGardenToOnePerPatch()
         clearHiddenGardenPlants()
+        if state.apiary.version < 2 { let b = apiaryBonuses; mutate { ApiaryRules.migrate(&$0, bonuses: b) } }
         // Pokémon working in the Garden / Ranch don't sit in a PC box
         mutate { s in for id in s.garden.workers + s.ranch.ranchers + s.daycare.parents + s.apiary.workers { GameRules.takeOutOfBox(id, in: &s) } }
         finishRanchProjectIfDone()

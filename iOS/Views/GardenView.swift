@@ -20,6 +20,8 @@ struct GardenView: View {
     private var atGrove: Bool { page == Self.grovePage }
 
     private let scale: CGFloat = 4               // Emerald pixels → points
+    /// The Aroma Lady's and the Beekeeper's cards are the same height, so nothing jumps as you swipe.
+    static let npcCardHeight: CGFloat = 150
     private let columns = 4
 
     var body: some View {
@@ -71,7 +73,7 @@ struct GardenView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Aroma Lady").font(.rounded(13, .heavy)).foregroundStyle(Theme.tealDark)
                 Text(ladySays ?? greeting).font(.rounded(15, .bold)).foregroundStyle(.white)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(4).minimumScaleFactor(0.75)
                     .contentTransition(.opacity)
                 if store.gardenGiftWaiting {
                     Button {
@@ -91,6 +93,7 @@ struct GardenView: View {
             Spacer(minLength: 0)
         }
         .padding(14)
+        .frame(height: Self.npcCardHeight)
         .glassCard(22)
     }
 
@@ -275,6 +278,7 @@ struct GardenView: View {
                 Text("\(trees.count)/\(Apiary.maxTrees) trees").font(.rounded(13, .bold)).foregroundStyle(Theme.inkSoft)
             }
             .padding(.horizontal, 8).padding(.vertical, 4)
+            .frame(height: 34)
         }
     }
 
@@ -295,6 +299,7 @@ struct GardenView: View {
                 Text("\(store.gardenPlanted)/\(store.gardenPlotCount + (store.state.garden.fields - 1) * Garden.plotsPerField)").font(.rounded(13, .bold)).foregroundStyle(Theme.inkSoft)
             }
             .padding(.horizontal, 8).padding(.vertical, 4)
+            .frame(height: 34)
         }
     }
 

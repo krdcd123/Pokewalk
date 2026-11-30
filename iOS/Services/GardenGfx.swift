@@ -141,15 +141,15 @@ final class GardenGfx: ObservableObject {
         "c6 c6 c6 c6 c6 c6 c6 c6 c6 c6 c6 c6",
         "16 16 16 16 16 16 16 16 16 16 16 16",
         "01 04 01 01 04 01 01 04 01 01 04 01",
-        "01 T0 T0 01 01 T1 T1 01 01 T2 T2 01",
-        "04 T0 T0 04 01 T1 T1 04 01 T2 T2 04",
-        "01 01 04 01 01 01 01 01 04 01 01 01",
-        "01 T3 T3 01 01 T4 T4 01 01 T5 T5 01",
-        "04 T3 T3 04 01 T4 T4 01 04 T5 T5 04",
+        "01 01 01 04 01 01 01 01 04 01 01 01",
+        "04 01 01 01 01 04 01 01 01 01 01 04",
+        "01 01 04 01 01 01 01 04 01 01 04 01",
+        "01 01 01 01 04 01 01 01 01 01 01 01",
+        "04 01 01 01 01 01 04 01 01 01 01 04",
         "01 04 01 01 04 01 01 04 01 01 04 01",
     ].map { $0.split(separator: " ").map(String.init) }
-    /// Top-left metatile of honey tree `j`.
-    static func groveTree(_ j: Int) -> (x: Int, y: Int) { (1 + 4 * (j % 3), 3 + 3 * (j / 3)) }
+    /// Where honey tree `j` stands: its trunk's base, in metatiles (12 × 9 map).
+    static func groveTree(_ j: Int) -> (x: Double, y: Double) { (2.5 + 3.5 * Double(j), 7.4) }
     private var groves: [Int: UIImage] = [:]
 
     func grove(openTrees: Int) -> UIImage? {

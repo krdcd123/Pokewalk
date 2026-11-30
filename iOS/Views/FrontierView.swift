@@ -281,6 +281,10 @@ struct BattleView: View {
     @State private var foeFlash = false
     @State private var meFlash = false
     @State private var confetti: Date?
+    /// Holding a move shows what it does (and the tap that ends the hold doesn't use it).
+    @State private var heldMove: Int?
+    @State private var holdTask: Task<Void, Never>?
+    @State private var heldThisPress = false
 
     // scene
     @State private var scene: UIImage?
@@ -612,7 +616,11 @@ struct BattleView: View {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                 if my.hasUsableMove {
                     ForEach(Array(my.moves.enumerated()), id: \.offset) { i, m in
-                        Button { Task { await turn(i) } } label: {
+                        Button {
+                            if heldThisPress { heldThisPress = false; return }
+                            guard !busy, my.canSelect(i) else { return }
+                            Task { await turn(i) }
+                        } label: {
                             VStack(spacing: 1) {
                                 Text(m.name).font(.rounded(15, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
                                 Text("\(m.type.displayName.uppercased())  PP \(m.pp)/\(m.maxPP)")
@@ -623,8 +631,24 @@ struct BattleView: View {
                             .glassCapsule(tint: Color(hex: m.type.hex), interactive: true)
                         }
                         .buttonStyle(.plain)
-                        .disabled(busy || !my.canSelect(i))
+                        .simultaneousGesture(DragGesture(minimumDistance: 0)
+                            .onChanged { _ in
+                                guard holdTask == nil else { return }
+                                heldThisPress = false
+                                holdTask = Task {
+                                    try? await Task.sleep(for: .milliseconds(350))
+                                    guard !Task.isCancelled else { return }
+                                    heldThisPress = true
+                                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                    withAnimation(.spring(duration: 0.25)) { heldMove = i }
+                                }
+                            }
+                            .onEnded { _ in
+                                holdTask?.cancel(); holdTask = nil
+                                withAnimation(.easeOut(duration: 0.2)) { heldMove = nil }
+                            })
                         .opacity(busy || !my.canSelect(i) ? 0.55 : 1)
+                        .allowsHitTesting(true)
                     }
                 } else {
                     // no PP left anywhere: Struggle
@@ -635,6 +659,14 @@ struct BattleView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(busy)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if let i = heldMove, my.moves.indices.contains(i) {
+                    MoveInfoCard(move: my.moves[i].info, pp: (my.moves[i].pp, my.moves[i].maxPP))
+                        .padding(.bottom, 4)
+                        .transition(.scale(scale: 0.9, anchor: .bottom).combined(with: .opacity))
+                        .allowsHitTesting(false)
                 }
             }
         }
@@ -678,6 +710,7 @@ struct BattleView: View {
             List {
                 ForEach(Array(mine.enumerated()), id: \.element.id) { i, m in
                     Button {
+                        guard !m.fainted, i != me else { return }
                         choosingSwitch = false
                         Task { await switchTo(i) }
                     } label: {
@@ -688,8 +721,19 @@ struct BattleView: View {
                             Text(m.fainted ? "Fainted" : "\(m.hp)/\(m.maxHP)").font(.rounded(13, .bold)).foregroundStyle(m.fainted ? .red : .secondary)
                         }
                     }
-                    .disabled(m.fainted || i == me)
+                    .opacity(m.fainted || i == me ? 0.5 : 1)
+                    .contextMenu {
+                        ForEach(Array(m.moves.enumerated()), id: \.offset) { _, mv in
+                            Label("\(mv.name) · \(mv.info.power.map { "Pow \($0)" } ?? "Status") · PP \(mv.pp)/\(mv.maxPP)",
+                                  systemImage: "circle.fill")
+                        }
+                    } preview: {
+                        BattleMovesPreview(mon: m)
+                    }
                 }
+            }
+            .safeAreaInset(edge: .bottom) {
+                Text("Hold a Pokémon to see its moves").font(.rounded(12, .bold)).foregroundStyle(.secondary).padding(.bottom, 6)
             }
             .navigationTitle(forcedSwitch ? "Who's next?" : "Switch Pokémon")
             .navigationBarTitleDisplayMode(.inline)

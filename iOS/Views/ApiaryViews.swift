@@ -2,7 +2,8 @@ import SwiftUI
 
 // MARK: - The Beekeeper's honey grove (a page of the Garden: swipe past your gardens)
 
-/// The grove map: honey trees with a honey jar under each (tap a tree to collect), bees and workers buzzing about.
+/// The grove map: up to three honey trees (tap one to collect), each with a honey jar; trees you haven't got
+/// yet stand faded with what they cost.
 struct HoneyGrovePage: View {
     @EnvironmentObject private var store: GameStore
     @ObservedObject private var gfx = GardenGfx.shared
@@ -12,10 +13,10 @@ struct HoneyGrovePage: View {
         let b = store.apiaryBonuses
         let open = store.state.apiary.trees.count
         GeometryReader { geo in
-            let k = geo.size.width / CGFloat(GardenGfx.fieldWidth * 16)
+            let k = geo.size.width / CGFloat(GardenGfx.fieldWidth * 16)      // points per pixel
             let tile = 16 * k
             ZStack(alignment: .topLeading) {
-                if let img = gfx.grove(openTrees: open) {
+                if let img = gfx.grove(openTrees: 0) {
                     PixelImageView(image: img).frame(width: geo.size.width, height: geo.size.height)
                 } else {
                     Color(red: 0.45, green: 0.77, blue: 0.64)
@@ -26,29 +27,38 @@ struct HoneyGrovePage: View {
                         Color.clear.frame(width: geo.size.width, height: geo.size.height)
                         ForEach(0..<Apiary.maxTrees, id: \.self) { j in
                             let o = GardenGfx.groveTree(j)
-                            let centre = CGPoint(x: CGFloat(o.x + 1) * tile, y: CGFloat(o.y) * tile + tile)
+                            let base = CGPoint(x: CGFloat(o.x) * tile, y: CGFloat(o.y) * tile)
+                            let w = CGFloat(HoneyTreeSprite.width) * k, h = CGFloat(HoneyTreeSprite.height) * k
                             if j < open, let tree = store.state.apiary.trees.first(where: { $0.id == j }) {
-                                let h = ApiaryRules.honey(tree, b, now: tl.date)
-                                HoneyJar(honey: h, capacity: b.capacity, size: tile * 0.95)
-                                    .position(x: centre.x, y: CGFloat(o.y + 2) * tile + tile * 0.15)
+                                let honey = ApiaryRules.honey(tree, b, now: tl.date)
+                                PixelImageView(image: HoneyTreeSprite.image(honey: honey >= 1))
+                                    .frame(width: w, height: h)
+                                    .position(x: base.x, y: base.y - h / 2)
                                     .allowsHitTesting(false)
                                 if !store.apiaryWorkers.isEmpty {
-                                    Bees(seed: j, area: tile * 2.2, date: tl.date)
-                                        .position(centre)
+                                    Bees(seed: j, area: w * 1.3, date: tl.date)
+                                        .position(x: base.x, y: base.y - h * 0.68)
                                         .allowsHitTesting(false)
                                 }
+                                HoneyJar(honey: honey, capacity: b.capacity, size: tile * 0.85)
+                                    .position(x: base.x + w * 0.42, y: base.y - tile * 0.2)
+                                    .allowsHitTesting(false)
                                 Color.white.opacity(0.001)
-                                    .frame(width: tile * 2.4, height: tile * 2.8)
+                                    .frame(width: w * 1.2, height: h)
                                     .contentShape(Rectangle())
-                                    .position(x: centre.x, y: centre.y + tile * 0.4)
-                                    .onTapGesture { collect(j, honey: h, bonuses: b) }
-                                    .accessibilityLabel("Honey tree \(j + 1): \(Int(h)) Honey")
-                            } else if j == open {
-                                Image(systemName: "plus").font(.system(size: tile * 0.45, weight: .heavy)).foregroundStyle(.white)
-                                    .frame(width: tile * 1.1, height: tile * 1.1).glassCircle()
-                                    .position(x: centre.x, y: centre.y + tile * 0.5)
-                                    .onTapGesture { buy() }
-                                    .accessibilityLabel("Plant another honey tree")
+                                    .position(x: base.x, y: base.y - h / 2)
+                                    .onTapGesture { collect(j, bonuses: b) }
+                                    .accessibilityLabel("Honey tree \(j + 1): \(Int(honey)) Honey")
+                            } else {
+                                // not yet yours: faded, with its price (bought in order)
+                                PixelImageView(image: HoneyTreeSprite.image(honey: false))
+                                    .frame(width: w, height: h)
+                                    .saturation(0)
+                                    .opacity(0.4)
+                                    .position(x: base.x, y: base.y - h / 2)
+                                    .allowsHitTesting(false)
+                                lockedSign(j, open: open)
+                                    .position(x: base.x, y: base.y - h * 0.55)
                             }
                         }
                     }
@@ -57,7 +67,26 @@ struct HoneyGrovePage: View {
         }
     }
 
-    private func collect(_ j: Int, honey h: Double, bonuses b: ApiaryBonuses) {
+    private func lockedSign(_ j: Int, open: Int) -> some View {
+        let next = j == open
+        let price = Apiary.treePrice(j)
+        let afford = store.state.money >= price
+        return Button { if next { buy() } else { says("Plant tree \(open + 1) first — trees are planted in order.") } } label: {
+            VStack(spacing: 3) {
+                Image(systemName: next ? "plus" : "lock.fill").font(.system(size: 13, weight: .heavy))
+                Text("Tree \(j + 1)").font(.rounded(11, .heavy))
+                Text(next ? "₽\(price.formatted())" : "after tree \(j)").font(.rounded(10, .bold))
+                    .foregroundStyle(next && !afford ? Color(hex: 0xFFB0A0) : .white.opacity(0.9))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 9).padding(.vertical, 7)
+            .glassCapsule(tint: next && afford ? Theme.teal : nil, interactive: true)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(next ? "Plant tree \(j + 1) for \(price) Pokédollars" : "Tree \(j + 1), locked")
+    }
+
+    private func collect(_ j: Int, bonuses b: ApiaryBonuses) {
         if let r = store.collectHoney(tree: j) {
             Haptics.hold()
             SoundKit.shared.play(.useItem)
@@ -67,8 +96,8 @@ struct HoneyGrovePage: View {
             says(text)
         } else {
             Haptics.tap()
-            let left = ApiaryRules.nextHoney(store.state.apiary.trees.first { $0.id == j } ?? HoneyTree(id: j), b)
-            says(left.map { "No Honey yet — the next drop's ready in \(RanchView.countdown($0.timeIntervalSinceNow))." }
+            let next = ApiaryRules.nextHoney(store.state.apiary.trees.first { $0.id == j } ?? HoneyTree(id: j), b)
+            says(next.map { "No Honey yet — the next drop's ready in \(RanchView.countdown($0.timeIntervalSinceNow))." }
                  ?? "This tree's busy. Check back soon!")
         }
     }
@@ -79,10 +108,10 @@ struct HoneyGrovePage: View {
         if store.buyHoneyTree() {
             Haptics.hold()
             SoundKit.shared.play(.useItem)
-            says("A new honey tree! That's \(n + 1) now.")
+            says(n + 1 == Apiary.maxTrees ? "All three honey trees are yours now. Plenty of Honey!" : "A new honey tree! That's \(n + 1) of \(Apiary.maxTrees).")
         } else {
             Haptics.tap()
-            says("Another honey tree costs ₽\(price.formatted()). You have ₽\(store.state.money.formatted()).")
+            says("Tree \(n + 1) costs ₽\(price.formatted()). You have ₽\(store.state.money.formatted()).")
         }
     }
 }
@@ -150,7 +179,7 @@ struct BeekeeperCard: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Beekeeper").font(.rounded(13, .heavy)).foregroundStyle(Color(hex: 0xE8A02A))
                 Text(says ?? greeting).font(.rounded(15, .bold)).foregroundStyle(.white)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(4).minimumScaleFactor(0.75)
                     .contentTransition(.opacity)
                 HStack(spacing: 6) {
                     ItemSprite(key: "honey").frame(width: 22, height: 22)
@@ -160,6 +189,7 @@ struct BeekeeperCard: View {
             Spacer(minLength: 0)
         }
         .padding(14)
+        .frame(height: GardenView.npcCardHeight)
         .glassCard(22)
     }
 
@@ -202,6 +232,7 @@ struct ApiaryPanel: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                treesLine
                 if open {
                     VStack(alignment: .leading, spacing: 8) {
                         line("ant.fill", "Types", "Bug +35%, Grass +20%, Flying +12%, others +5% each. 2 Bug types: trees hold 1 more; 4: 3 more.")
@@ -263,6 +294,30 @@ struct ApiaryPanel: View {
             }
             .padding(14)
             .glassCard(22)
+        }
+    }
+
+    /// How many trees you have and what the next one needs.
+    private var treesLine: some View {
+        let n = store.state.apiary.trees.count
+        return HStack(spacing: 8) {
+            Image(systemName: "tree.fill").foregroundStyle(Color(hex: 0x7BD583))
+            Text("Honey trees \(n)/\(Apiary.maxTrees)").font(.rounded(13, .heavy)).foregroundStyle(.white)
+            Spacer()
+            if n < Apiary.maxTrees {
+                let price = Apiary.treePrice(n)
+                Button {
+                    if store.buyHoneyTree() { Haptics.hold(); SoundKit.shared.play(.useItem) } else { Haptics.tap() }
+                } label: {
+                    Text("Tree \(n + 1): ₽\(price.formatted())").font(.rounded(12, .heavy)).foregroundStyle(.white)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .glassCapsule(tint: store.state.money >= price ? Theme.teal : nil, interactive: true)
+                }
+                .buttonStyle(.plain)
+                .disabled(store.state.money < price)
+            } else {
+                Text("All planted").font(.rounded(12, .bold)).foregroundStyle(Theme.inkSoft)
+            }
         }
     }
 

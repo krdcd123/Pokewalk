@@ -8,12 +8,15 @@ struct Apiary: Codable, Equatable, Hashable {
     var trees: [HoneyTree] = (0..<Apiary.startTrees).map { HoneyTree(id: $0) }
     var workers: [UUID] = []
     var collected = 0                                   // lifetime Honey (for fun / achievements)
+    var version = 2                                     // 1: saves from when there were up to 6 trees
 
-    static let startTrees = 3
-    static let maxTrees = 6
+    static let startTrees = 1
+    static let maxTrees = 3
     static let maxWorkers = 6
-    /// Price of tree number n+1 (index 3 = the 4th tree).
-    static func treePrice(_ index: Int) -> Int { [0, 0, 0, 6_000, 14_000, 30_000][min(5, index)] }
+    /// Price of tree number n+1 (index 1 = the 2nd tree). Trees are bought in order.
+    static func treePrice(_ index: Int) -> Int { [0, 6_000, 15_000][min(2, max(0, index))] }
+    /// What the old six-tree grove charged for trees 4–6 (refunded when it went down to three).
+    static let oldPrices = [3: 6_000, 4: 14_000, 5: 30_000]
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -21,6 +24,7 @@ struct Apiary: Codable, Equatable, Hashable {
         trees = (try? c.decodeIfPresent([HoneyTree].self, forKey: .trees)) ?? Apiary().trees
         workers = (try? c.decodeIfPresent([UUID].self, forKey: .workers)) ?? []
         collected = (try? c.decodeIfPresent(Int.self, forKey: .collected)) ?? 0
+        version = (try? c.decodeIfPresent(Int.self, forKey: .version)) ?? 1
     }
 }
 
@@ -132,6 +136,20 @@ enum ApiaryRules {
             if let j = s.index(of: w) { s.pokemon[j].friendship = min(255, s.pokemon[j].friendship + (sturdy.contains(w) ? 2 : 1)) }
         }
         return out
+    }
+
+    /// Old saves (three free trees, up to six): back to one tree to start, as the grove is now. Honey waiting
+    /// in the removed trees goes to the Bag, and bought trees are refunded.
+    static func migrate(_ s: inout GameState, bonuses b: ApiaryBonuses, now: Date = .now) {
+        guard s.apiary.version < 2 else { return }
+        for t in s.apiary.trees where t.id >= Apiary.startTrees {
+            let whole = Int(floor(honey(t, b, now: now)))
+            if whole > 0 { s.bag["honey", default: 0] += whole }
+            s.money += Apiary.oldPrices[t.id] ?? 0
+        }
+        s.apiary.trees = Array(s.apiary.trees.filter { $0.id < Apiary.startTrees }.prefix(Apiary.startTrees))
+        if s.apiary.trees.isEmpty { s.apiary.trees = [HoneyTree(id: 0)] }
+        s.apiary.version = 2
     }
 
     @discardableResult
