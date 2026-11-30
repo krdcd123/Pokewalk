@@ -6,6 +6,10 @@ enum WhatsNew {
     struct Note { let build: Int; let items: [String] }
 
     static let notes: [Note] = [
+        Note(build: 243, items: [
+            "Honey trees: only Bug-type Pokémon can keep bees now, up to 3 on each tree. Each tree has its own workers. Their nature gives them an attribute, as at the Ranch, and they bounce on the tree they work on.",
+            "Any non-Bug beekeepers went back to your PC, and your Bug types were moved onto Tree 1.",
+        ]),
         Note(build: 242, items: [
             "The honey trees now look like Sinnoh's golden honey trees, built from the Diamond/Pearl/Platinum model's own pieces and seen from the game's overhead angle.",
         ]),

@@ -238,9 +238,13 @@ final class GameStore: ObservableObject {
         }
         migrateGardenToOnePerPatch()
         clearHiddenGardenPlants()
-        if state.apiary.version < 2 { let b = apiaryBonuses; mutate { ApiaryRules.migrate(&$0, bonuses: b) } }
+        if state.apiary.version < 3 {
+            mutate { s in
+                for id in ApiaryRules.migrate(&s) { GameRules.returnToBox(id, in: &s) }
+            }
+        }
         // Pokémon working in the Garden / Ranch don't sit in a PC box
-        mutate { s in for id in s.garden.workers + s.ranch.ranchers + s.daycare.parents + s.apiary.workers { GameRules.takeOutOfBox(id, in: &s) } }
+        mutate { s in for id in s.garden.workers + s.ranch.ranchers + s.daycare.parents + s.apiary.allWorkers { GameRules.takeOutOfBox(id, in: &s) } }
         finishRanchProjectIfDone()
         tracker.onMovement = { [weak self] _ in self?.requestTick(minInterval: 20) }
         tracker.apply(mode: state.settings.trackingMode)
@@ -1586,41 +1590,45 @@ final class GameStore: ObservableObject {
 // MARK: - Beekeeper (honey trees)
 
 extension GameStore {
-    /// Box Pokémon keeping bees (anyone moved into your party stops).
-    var apiaryWorkers: [OwnedPokemon] {
-        state.apiary.workers.compactMap { state.mon($0) }.filter { !state.partyIDs.contains($0.id) }
+    /// Bug types keeping bees on a tree (anyone moved into your party stops).
+    func apiaryWorkers(tree id: Int) -> [OwnedPokemon] {
+        (state.apiary.trees.first { $0.id == id }?.workers ?? []).compactMap { state.mon($0) }
+            .filter { !state.partyIDs.contains($0.id) }
     }
-    var apiaryBonuses: ApiaryBonuses {
-        ApiaryRules.bonuses(workers: apiaryWorkers.map { ($0.species.types, $0.nature) })
+    var apiaryWorkers: [OwnedPokemon] { state.apiary.trees.flatMap { apiaryWorkers(tree: $0.id) } }
+    func apiaryBonuses(tree id: Int) -> ApiaryBonuses {
+        ApiaryRules.bonuses(natures: apiaryWorkers(tree: id).map(\.nature))
     }
 
-    func addApiaryWorker(_ id: UUID) {
-        guard state.boxedIDs.contains(id), apiaryWorkers.count < Apiary.maxWorkers,
-              !state.apiary.workers.contains(id) else { return }
-        let b = apiaryBonuses
+    func addApiaryWorker(_ id: UUID, tree t: Int) {
+        guard state.boxedIDs.contains(id), let mon = state.mon(id), ApiaryRules.canWork(mon.species.types),
+              apiaryWorkers(tree: t).count < Apiary.workersPerTree, state.apiary.tree(of: id) == nil,
+              let i = state.apiary.trees.firstIndex(where: { $0.id == t }) else { return }
+        let b = apiaryBonuses(tree: t)
         mutate { s in
-            ApiaryRules.settle(&s.apiary, b)
-            s.apiary.workers = s.apiary.workers.filter { w in !s.partyIDs.contains(w) && s.index(of: w) != nil }
-            s.apiary.workers.append(id)
+            ApiaryRules.settle(&s.apiary.trees[i], b)
+            s.apiary.trees[i].workers = s.apiary.trees[i].workers.filter { w in !s.partyIDs.contains(w) && s.index(of: w) != nil }
+            s.apiary.trees[i].workers.append(id)
             GameRules.takeOutOfBox(id, in: &s)
         }
     }
 
     func removeApiaryWorker(_ id: UUID) {
-        let b = apiaryBonuses
+        guard let t = state.apiary.tree(of: id), let i = state.apiary.trees.firstIndex(where: { $0.id == t }) else { return }
+        let b = apiaryBonuses(tree: t)
         mutate { s in
-            ApiaryRules.settle(&s.apiary, b)
-            s.apiary.workers.removeAll { $0 == id }
+            ApiaryRules.settle(&s.apiary.trees[i], b)
+            s.apiary.trees[i].workers.removeAll { $0 == id }
             GameRules.returnToBox(id, in: &s)
         }
     }
 
     func collectHoney(tree id: Int) -> ApiaryRules.Collected? {
-        let workers = apiaryWorkers
+        let workers = apiaryWorkers(tree: id)
         let sturdy = Set(workers.filter { RanchAttribute.of(nature: $0.nature) == .sturdy }.map(\.id))
-        let b = apiaryBonuses
+        let b = apiaryBonuses(tree: id)
         var r: ApiaryRules.Collected?
-        mutate { s in r = ApiaryRules.collect(tree: id, workers: workers.map(\.id), bonuses: b, sturdy: sturdy, in: &s) }
+        mutate { s in r = ApiaryRules.collect(tree: id, bonuses: b, sturdy: sturdy, in: &s) }
         return r
     }
 

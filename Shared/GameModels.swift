@@ -356,7 +356,7 @@ struct GameState: Codable, Equatable {
         case .box(let b, let s): return "\(boxes[b].name) · slot \(s + 1)"
         case nil:
             if garden.workers.contains(id) { return "Working in the Garden" }
-            if apiary.workers.contains(id) { return "Keeping bees" }
+            if let t = apiary.tree(of: id) { return "Keeping bees · honey tree \(t + 1)" }
             if daycare.parents.contains(id) { return "Staying at the Daycare" }
             if ranch.ranchers.contains(id) { return "Working at the Ranch" }
             return "—"

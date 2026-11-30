@@ -11,7 +11,6 @@ struct HoneyGrovePage: View {
     let says: (String) -> Void
 
     var body: some View {
-        let b = store.apiaryBonuses
         let open = store.state.apiary.trees.count
         GeometryReader { geo in
             let k = geo.size.width / CGFloat(GardenGfx.fieldWidth * 16)      // points per pixel
@@ -32,6 +31,7 @@ struct HoneyGrovePage: View {
                             let sample = art.image(honey: false)
                             let w = sample.size.width * k, h = sample.size.height * k
                             if j < open, let tree = store.state.apiary.trees.first(where: { $0.id == j }) {
+                                let b = store.apiaryBonuses(tree: j)
                                 let honey = ApiaryRules.honey(tree, b, now: tl.date)
                                 PixelImageView(image: art.image(honey: honey >= 1))
                                     .frame(width: w, height: h)
@@ -46,6 +46,12 @@ struct HoneyGrovePage: View {
                                     .position(x: base.x, y: base.y - h / 2)
                                     .onTapGesture { collect(j, bonuses: b) }
                                     .accessibilityLabel("Honey tree \(j + 1): \(Int(honey)) Honey")
+                                // its workers bounce on the canopy
+                                ForEach(Array(store.apiaryWorkers(tree: j).enumerated()), id: \.element.id) { n, mon in
+                                    TreeHopper(mon: mon, size: tile * 1.05, delay: Double(n) * 0.23)
+                                        .position(x: base.x + CGFloat(n - 1) * w * 0.3, y: base.y - h * (n == 1 ? 0.86 : 0.7))
+                                        .allowsHitTesting(false)
+                                }
                             } else {
                                 // not yet yours: faded, with its price (bought in order)
                                 PixelImageView(image: art.image(honey: false))
@@ -60,9 +66,6 @@ struct HoneyGrovePage: View {
                         }
                     }
                 }
-                WorkersLayer(workers: store.apiaryWorkers, iconSize: tile * 1.2)
-                    .frame(width: tile * 10.5, height: tile * 2.4)
-                    .offset(x: tile * 0.75, y: tile * 6.3)
             }
         }
         .task { await art.load() }
@@ -114,6 +117,24 @@ struct HoneyGrovePage: View {
             Haptics.tap()
             says("Tree \(n + 1) costs ₽\(price.formatted()). You have ₽\(store.state.money.formatted()).")
         }
+    }
+}
+
+/// A worker bouncing on top of its honey tree.
+private struct TreeHopper: View {
+    let mon: OwnedPokemon
+    let size: CGFloat
+    let delay: Double
+    @State private var up = false
+
+    var body: some View {
+        LocalIcon(speciesID: mon.speciesID, shiny: mon.isShiny)
+            .frame(width: size, height: size)
+            .offset(y: up ? -size * 0.35 : 0)
+            .shadow(color: .black.opacity(0.25), radius: 1, y: 1)
+            .onAppear {
+                withAnimation(.easeOut(duration: 0.32).repeatForever(autoreverses: true).delay(delay)) { up = true }
+            }
     }
 }
 
@@ -177,21 +198,20 @@ struct BeekeeperCard: View {
 
     private var greeting: String {
         if store.apiaryWorkers.isEmpty {
-            return "Bzz! My trees make Honey slowly on their own. Send me some helpers — Bug types are naturals!"
+            return "Bzz! My trees make Honey slowly on their own. Bug types can help — up to three on each tree."
         }
         return "Tap a tree when its jar has Honey. You'll need Honey to craft bait and lures."
     }
 }
 
-/// Bonuses and workers for the honey trees (same attributes as the Ranch).
+/// Each honey tree's Bug-type workers (up to three), their attributes, and buying more trees.
 struct ApiaryPanel: View {
     @EnvironmentObject private var store: GameStore
-    @Binding var adding: Bool
+    /// Which tree to add a worker to (opens the picker).
+    @Binding var adding: Int?
     @State private var open = false
 
     var body: some View {
-        let b = store.apiaryBonuses
-        let list = store.apiaryWorkers
         VStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 10) {
                 Button {
@@ -200,14 +220,9 @@ struct ApiaryPanel: View {
                 } label: {
                     HStack(spacing: 8) {
                         Text("Hive").font(.rounded(17, .heavy)).foregroundStyle(.white)
-                        HStack(spacing: 4) {
-                            ForEach(RanchAttribute.allCases.filter { (b.counts[$0] ?? 0) > 0 }, id: \.self) { a in
-                                Image(systemName: a.symbol).font(.system(size: 10, weight: .heavy)).foregroundStyle(.white)
-                                    .frame(width: 22, height: 22).background(Circle().fill(Color.orange.opacity(0.8)))
-                            }
-                        }
+                        Text("Bug types only").font(.rounded(12, .heavy)).foregroundStyle(Color(hex: 0xA8C838))
                         Spacer()
-                        Text("1 Honey / \(hours(b.hoursPerHoney)) per tree").font(.rounded(13, .bold)).foregroundStyle(Theme.inkSoft)
+                        Text("Attributes").font(.rounded(13, .bold)).foregroundStyle(Theme.inkSoft)
                         Image(systemName: "chevron.down").font(.system(size: 13, weight: .heavy)).foregroundStyle(Theme.inkSoft)
                             .rotationEffect(.degrees(open ? 180 : 0))
                     }
@@ -217,13 +232,10 @@ struct ApiaryPanel: View {
                 treesLine
                 if open {
                     VStack(alignment: .leading, spacing: 8) {
-                        line("ant.fill", "Types", "Bug +35%, Grass +20%, Flying +12%, others +5% each. 2 Bug types: trees hold 1 more; 4: 3 more.")
-                        ForEach(RanchAttribute.allCases, id: \.self) { a in
-                            line(a.symbol, "\(a.name) (\(b.counts[a] ?? 0))", text(a))
-                        }
-                        Divider().overlay(.white.opacity(0.2))
-                        Text("Each tree holds \(b.capacity) Honey · \(Int(b.cleverChance * 100))% bonus Honey · \(Int(b.luckyChance * 100))% berry")
-                            .font(.rounded(12, .bold)).foregroundStyle(.white)
+                        line("ant.fill", "Every Bug type", "+35% Honey on its tree, and the tree holds 1 more Honey")
+                        ForEach(RanchAttribute.allCases, id: \.self) { a in line(a.symbol, a.name, text(a)) }
+                        Text("A worker's attribute comes from its nature, as at the Ranch.")
+                            .font(.rounded(12, .bold)).foregroundStyle(Theme.inkSoft)
                     }
                     .transition(.opacity)
                 }
@@ -231,59 +243,56 @@ struct ApiaryPanel: View {
             .padding(14)
             .glassCard(22)
 
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Beekeepers").font(.rounded(17, .heavy)).foregroundStyle(.white)
-                    Text("\(list.count)/\(Apiary.maxWorkers)").font(.rounded(14, .bold)).foregroundStyle(Theme.inkSoft)
-                    Spacer()
-                    if list.count < Apiary.maxWorkers {
-                        Button { SoundKit.shared.play(.openPC); adding = true } label: {
-                            Label("Add", systemImage: "plus").font(.rounded(14, .heavy))
-                                .padding(.horizontal, 12).padding(.vertical, 6)
-                                .glassCapsule(tint: Color(hex: 0xE8A02A), interactive: true)
-                        }
-                        .buttonStyle(.plain)
+            ForEach(store.state.apiary.trees) { tree in treeCard(tree.id) }
+        }
+    }
+
+    private func treeCard(_ t: Int) -> some View {
+        let list = store.apiaryWorkers(tree: t)
+        let b = store.apiaryBonuses(tree: t)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Tree \(t + 1)").font(.rounded(17, .heavy)).foregroundStyle(.white)
+                Text("\(list.count)/\(Apiary.workersPerTree)").font(.rounded(14, .bold)).foregroundStyle(Theme.inkSoft)
+                Spacer()
+                Text("1 Honey / \(hours(b.hoursPerHoney)) · holds \(b.capacity)").font(.rounded(12, .bold)).foregroundStyle(Theme.inkSoft)
+            }
+            ForEach(list) { mon in
+                let a = RanchAttribute.of(nature: mon.nature)
+                HStack(spacing: 10) {
+                    LocalIcon(speciesID: mon.speciesID, shiny: mon.isShiny).frame(width: 40, height: 40)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("\(mon.name)  Lv. \(mon.level)").font(.rounded(15, .heavy)).foregroundStyle(.white)
+                        Label("\(a.name) · \(text(a))", systemImage: a.symbol).font(.rounded(11, .bold))
+                            .foregroundStyle(.orange)
                     }
-                }
-                if list.isEmpty {
-                    Text("Put Pokémon from your boxes to work here. Their nature gives an attribute, like at the Ranch, and Bug, Grass and Flying types make the most Honey. Workers gain friendship every time you collect.")
-                        .font(.rounded(13, .semibold)).foregroundStyle(Theme.inkSoft)
-                }
-                ForEach(list) { mon in
-                    let a = RanchAttribute.of(nature: mon.nature)
-                    HStack(spacing: 10) {
-                        LocalIcon(speciesID: mon.speciesID, shiny: mon.isShiny).frame(width: 40, height: 40)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("\(mon.name)  Lv. \(mon.level)").font(.rounded(15, .heavy)).foregroundStyle(.white)
-                            HStack(spacing: 6) {
-                                Label(a.name, systemImage: a.symbol).font(.rounded(11, .bold))
-                                    .padding(.horizontal, 7).padding(.vertical, 3)
-                                    .background(Capsule().fill(Color.orange.opacity(0.35)))
-                                Text("\(BeeAffinity.label(mon.species.types)) +\(Int(BeeAffinity.of(mon.species.types) * 100))%")
-                                    .font(.rounded(11, .bold)).foregroundStyle(Theme.inkSoft)
-                            }
-                            .foregroundStyle(.white)
-                        }
-                        Spacer(minLength: 0)
-                        Button { store.removeApiaryWorker(mon.id); SoundKit.shared.play(.select) } label: {
-                            Image(systemName: "xmark").font(.system(size: 13, weight: .heavy)).foregroundStyle(.white)
-                                .frame(width: 30, height: 30).glassCircle()
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Stop \(mon.name) keeping bees")
+                    Spacer(minLength: 0)
+                    Button { store.removeApiaryWorker(mon.id); SoundKit.shared.play(.select) } label: {
+                        Image(systemName: "xmark").font(.system(size: 13, weight: .heavy)).foregroundStyle(.white)
+                            .frame(width: 30, height: 30).glassCircle()
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Stop \(mon.name) keeping bees")
                 }
             }
-            .padding(14)
-            .glassCard(22)
+            if list.count < Apiary.workersPerTree {
+                Button { SoundKit.shared.play(.openPC); adding = t } label: {
+                    Label("Add a Bug type", systemImage: "plus").font(.rounded(14, .heavy)).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity).frame(height: 40)
+                        .glassCapsule(tint: Color(hex: 0xE8A02A), interactive: true)
+                }
+                .buttonStyle(.plain)
+            }
         }
+        .padding(14)
+        .glassCard(22)
     }
 
     /// How many trees you have and what the next one needs.
     private var treesLine: some View {
         let n = store.state.apiary.trees.count
         return HStack(spacing: 8) {
-            Image(systemName: "tree.fill").foregroundStyle(Color(hex: 0x7BD583))
+            Image(systemName: "tree.fill").foregroundStyle(Color(hex: 0xE8C030))
             Text("Honey trees \(n)/\(Apiary.maxTrees)").font(.rounded(13, .heavy)).foregroundStyle(.white)
             Spacer()
             if n < Apiary.maxTrees {
@@ -315,12 +324,12 @@ struct ApiaryPanel: View {
 
     private func text(_ a: RanchAttribute) -> String {
         switch a {
-        case .strong: return "+25% Honey"
-        case .steady: return "+10% Honey"
-        case .swift: return "+15% Honey (busy wings)"
-        case .clever: return "15% chance of a bonus Honey per collection (each)"
-        case .lucky: return "10% chance of a berry from the hive per collection (each)"
-        case .sturdy: return "Double friendship from collecting"
+        case .strong: return "+25% more Honey"
+        case .steady: return "+10% more Honey"
+        case .swift: return "+15% more Honey"
+        case .clever: return "15% chance of a bonus Honey"
+        case .lucky: return "10% chance of a berry from the hive"
+        case .sturdy: return "double friendship"
         }
     }
 

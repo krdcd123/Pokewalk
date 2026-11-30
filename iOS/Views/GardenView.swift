@@ -13,7 +13,7 @@ struct GardenView: View {
     @State private var traitsOpen = false
     @State private var cheers: [UUID: Date] = [:]        // workers tapped in the list: they jump for joy
     @State private var showingBoosts = false
-    @State private var addingBeekeeper = false
+    @State private var addingBeekeeper: Int?          // honey tree being given a worker
     @State private var beekeeperSays: String?
     /// The honey grove is the last page of the field pager.
     private static let grovePage = 99
@@ -51,13 +51,13 @@ struct GardenView: View {
             }
             .presentationDetents([.medium])
         }
-        .pickerCover(addingWorker || addingBeekeeper)
+        .pickerCover(addingWorker || addingBeekeeper != nil)
         .sheet(isPresented: $addingWorker) {
             WorkerPicker { id in store.addGardenWorker(id); SoundKit.shared.play(.select) }
                 .presentationDetents([.medium, .large])
         }
-        .sheet(isPresented: $addingBeekeeper) {
-            WorkerPicker(forApiary: true) { id in store.addApiaryWorker(id); SoundKit.shared.play(.select) }
+        .sheet(item: Binding(get: { addingBeekeeper.map { PlotID(id: $0) } }, set: { addingBeekeeper = $0?.id })) { t in
+            WorkerPicker(forApiary: true) { id in store.addApiaryWorker(id, tree: t.id); SoundKit.shared.play(.select) }
                 .presentationDetents([.medium, .large])
         }
     }
@@ -267,9 +267,8 @@ struct GardenView: View {
     /// Under the honey trees: how much Honey is waiting.
     private var groveStatus: some View {
         TimelineView(.periodic(from: .now, by: 30)) { tl in
-            let b = store.apiaryBonuses
             let trees = store.state.apiary.trees
-            let waiting = trees.reduce(0) { $0 + Int(floor(ApiaryRules.honey($1, b, now: tl.date))) }
+            let waiting = trees.reduce(0) { $0 + Int(floor(ApiaryRules.honey($1, store.apiaryBonuses(tree: $1.id), now: tl.date))) }
             HStack(spacing: 8) {
                 ItemSprite(key: "honey").frame(width: 20, height: 20)
                 Text(waiting > 0 ? "\(waiting) Honey ready · tap a tree" : "The bees are busy… check back later")
@@ -753,7 +752,7 @@ struct WorkerPicker: View {
 
     var body: some View {
         let inBox = store.state.boxedIDs
-        let boxed = store.state.pokemon.filter { inBox.contains($0.id) }
+        let boxed = store.state.pokemon.filter { inBox.contains($0.id) && (!forApiary || ApiaryRules.canWork($0.species.types)) }
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
         let matching = q.isEmpty ? boxed : boxed.filter { $0.name.lowercased().contains(q) || $0.species.name.lowercased().contains(q) }
         var groups: [WorkerGroup] = []
@@ -768,7 +767,8 @@ struct WorkerPicker: View {
         return NavigationStack {
             List {
                 if boxed.isEmpty {
-                    Text("No Pokémon in your boxes. Only boxed Pokémon (not your party) can go to work.")
+                    Text(forApiary ? "No Bug-type Pokémon in your boxes. Only Bug types (not in your party) can keep bees."
+                         : "No Pokémon in your boxes. Only boxed Pokémon (not your party) can go to work.")
                         .foregroundStyle(.secondary)
                 } else {
                     // one chip per job/trait, with how many you have of each
@@ -840,8 +840,8 @@ struct WorkerPicker: View {
                     Text("\(mon.name)  Lv. \(mon.level)").font(.rounded(16, .bold))
                     HStack(spacing: 6) {
                         if forApiary {
-                            Text("\(BeeAffinity.label(mon.species.types)) +\(Int(BeeAffinity.of(mon.species.types) * 100))%")
-                                .font(.rounded(12, .bold)).foregroundStyle(Color(hex: 0xE8A02A))
+                            let a = RanchAttribute.of(nature: mon.nature)
+                            Label(a.name, systemImage: a.symbol).font(.rounded(12, .bold)).foregroundStyle(.orange)
                         } else if forDaycare {
                             Text(SpeciesData.eggGroups(mon.speciesID).contains(15) ? "Can't breed" : "Egg groups: " + SpeciesData.eggGroups(mon.speciesID).map(EggGroups.name).joined(separator: ", "))
                                 .font(.rounded(12, .bold)).foregroundStyle(Theme.inkSoft)
