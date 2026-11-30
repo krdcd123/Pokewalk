@@ -6,6 +6,10 @@ enum WhatsNew {
     struct Note { let build: Int; let items: [String] }
 
     static let notes: [Note] = [
+        Note(build: 239, items: [
+            "Fixed \"Berries ready!\" showing when nothing was ready. It came from plants left in patches you can't see; their berries have been returned to your Bag.",
+            "Honey is no longer sold in the Poké Mart. Collect it from the Beekeeper's trees, or sometimes find it on walks.",
+        ]),
         Note(build: 238, items: [
             "New: the Beekeeper. In the Garden, swipe past your gardens to the honey trees. They fill with Honey over time, faster with Pokémon working there. Workers use the Ranch's attributes (Strong, Swift, Clever, Lucky…), and Bug, Grass and Flying types make the most Honey. Tap a tree to collect, and buy up to 6 trees.",
             "New Crafting tab in Activities: craft bait and lures from berries plus Honey.",

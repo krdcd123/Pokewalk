@@ -237,6 +237,7 @@ final class GameStore: ObservableObject {
             mutate { $0.settings.ballSteps = 2_500 }
         }
         migrateGardenToOnePerPatch()
+        clearHiddenGardenPlants()
         // Pokémon working in the Garden / Ranch don't sit in a PC box
         mutate { s in for id in s.garden.workers + s.ranch.ranchers + s.daycare.parents + s.apiary.workers { GameRules.takeOutOfBox(id, in: &s) } }
         finishRanchProjectIfDone()
@@ -1663,7 +1664,24 @@ extension GameStore {
     /// When the next planted berry is ready (for the map's timer).
     var nextGardenReady: Date? {
         let b = gardenBonuses
-        return state.garden.plots.compactMap { GardenRules.readyAt($0, bonuses: b) }.min()
+        return state.garden.plots.filter { gardenPlotOpen($0.id) }.compactMap { GardenRules.readyAt($0, bonuses: b) }.min()
+    }
+
+    /// A plant sitting in a patch you can't see (left over from when patches were laid out differently, or
+    /// an overgrown one) kept saying "Berries ready!" though there was nothing to pick: give its berry back.
+    func clearHiddenGardenPlants() {
+        let hidden = state.garden.plots.filter { $0.berry != nil && !gardenPlotOpen($0.id) }
+        guard !hidden.isEmpty else { return }
+        mutate { s in
+            for p in hidden {
+                guard let i = s.garden.plots.firstIndex(where: { $0.id == p.id }), let berry = s.garden.plots[i].berry else { continue }
+                s.bag[berry, default: 0] += 1
+                s.garden.plots[i].berry = nil
+                s.garden.plots[i].plantedAt = nil
+                s.garden.plots[i].growHours = nil
+            }
+        }
+        rescheduleGardenNotifications()
     }
     var gardenPlanted: Int { state.garden.plots.filter { $0.berry != nil }.count }
 
@@ -1795,7 +1813,7 @@ extension GameStore {
         let b = gardenBonuses
         // patches ready at (about) the same time share one notification
         var groups: [Int: [GardenPlot]] = [:]
-        for p in state.garden.plots {
+        for p in state.garden.plots where gardenPlotOpen(p.id) {
             guard let at = GardenRules.readyAt(p, bonuses: b), at > .now else { continue }
             groups[Int(at.timeIntervalSince1970 / 300), default: []].append(p)
         }

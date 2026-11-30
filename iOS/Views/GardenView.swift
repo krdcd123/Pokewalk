@@ -96,7 +96,7 @@ struct GardenView: View {
 
     private var greeting: String {
         let berries = ItemCatalog.berries.reduce(0) { $0 + (store.state.bag[$1] ?? 0) }
-        let ready = store.state.garden.plots.filter { GardenRules.progress($0, bonuses: store.gardenBonuses) >= 1 }.count
+        let ready = store.state.garden.plots.filter { store.gardenPlotOpen($0.id) && GardenRules.progress($0, bonuses: store.gardenBonuses) >= 1 }.count
         if ready > 0 { return "Your berries are ready! Tap a plant to pick them." }
         if store.gardenPlanted == 0 && berries == 0 { return "Welcome to the garden! Take a berry to start — I give one away every day." }
         if store.gardenPlanted == 0 { return "Welcome! Tap the soft soil to plant a berry. In a day it'll give you 1–3 back." }
@@ -281,7 +281,7 @@ struct GardenView: View {
     /// "3 growing · next ready in 4h 12m" under the garden.
     private func statusLine(_ b: GardenBonuses) -> some View {
         TimelineView(.periodic(from: .now, by: 30)) { tl in
-            let growing = store.state.garden.plots.filter { $0.berry != nil }
+            let growing = store.state.garden.plots.filter { $0.berry != nil && store.gardenPlotOpen($0.id) }
             let ready = growing.filter { GardenRules.progress($0, bonuses: b, now: tl.date) >= 1 }.count
             let next = growing.compactMap { GardenRules.readyAt($0, bonuses: b) }.filter { $0 > tl.date }.min()
             HStack(spacing: 8) {

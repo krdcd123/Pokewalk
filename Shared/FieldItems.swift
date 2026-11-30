@@ -115,7 +115,7 @@ enum FieldItems {
 
     /// Shop supplies (Poké Mart).
     static let shop: [(key: String, price: Int)] = [
-        ("repel", 700), ("super-repel", 1_200), ("max-repel", 1_800), ("honey", 900), ("revive", 3_000),
+        ("repel", 700), ("super-repel", 1_200), ("max-repel", 1_800), ("revive", 3_000),
         ("energy-powder", 1_000), ("heal-powder", 1_000),
     ]
 
