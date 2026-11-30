@@ -13,6 +13,11 @@ struct GardenView: View {
     @State private var traitsOpen = false
     @State private var cheers: [UUID: Date] = [:]        // workers tapped in the list: they jump for joy
     @State private var showingBoosts = false
+    @State private var addingBeekeeper = false
+    @State private var beekeeperSays: String?
+    /// The honey grove is the last page of the field pager.
+    private static let grovePage = 99
+    private var atGrove: Bool { page == Self.grovePage }
 
     private let scale: CGFloat = 4               // Emerald pixels → points
     private let columns = 4
@@ -20,12 +25,17 @@ struct GardenView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                aromaLady
+                if atGrove { BeekeeperCard(says: beekeeperSays) } else { aromaLady }
                 field
-                traits
-                workers
+                if atGrove {
+                    ApiaryPanel(adding: $addingBeekeeper)
+                } else {
+                    traits
+                    workers
+                }
             }
             .padding()
+            .animation(.easeInOut(duration: 0.2), value: atGrove)
         }
         .task { await gfx.load() }
         .sheet(item: Binding(get: { planting.map { PlotID(id: $0) } }, set: { planting = $0?.id })) { p in
@@ -39,9 +49,13 @@ struct GardenView: View {
             }
             .presentationDetents([.medium])
         }
-        .pickerCover(addingWorker)
+        .pickerCover(addingWorker || addingBeekeeper)
         .sheet(isPresented: $addingWorker) {
             WorkerPicker { id in store.addGardenWorker(id); SoundKit.shared.play(.select) }
+                .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $addingBeekeeper) {
+            WorkerPicker(forApiary: true) { id in store.addApiaryWorker(id); SoundKit.shared.play(.select) }
                 .presentationDetents([.medium, .large])
         }
     }
@@ -107,8 +121,11 @@ struct GardenView: View {
                     }
                     .tag(f)
                 }
+                // swipe past the gardens to the Beekeeper's honey trees
+                HoneyGrovePage { text in withAnimation { beekeeperSays = text } }
+                    .tag(Self.grovePage)
             }
-            .tabViewStyle(.page(indexDisplayMode: pages > 1 ? .always : .never))
+            .tabViewStyle(.page(indexDisplayMode: .always))
             .aspectRatio(CGFloat(GardenGfx.fieldWidth) / CGFloat(GardenGfx.fieldHeight), contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.18), lineWidth: 1))
@@ -118,7 +135,9 @@ struct GardenView: View {
             .animation(.spring(duration: 0.25), value: showingBoosts)
             .onChange(of: page) { _, _ in SoundKit.shared.play(.select); info = nil }
 
-            if let i = info, let plot = store.state.garden.plots.first(where: { $0.id == i }), let berry = plot.berry {
+            if atGrove {
+                groveStatus
+            } else if let i = info, let plot = store.state.garden.plots.first(where: { $0.id == i }), let berry = plot.berry {
                 plotInfo(plot, berry: berry, bonuses: b)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             } else {
@@ -239,6 +258,23 @@ struct GardenView: View {
                 .buttonStyle(.plain)
                 Text("You have ₽\(money.formatted())").font(.rounded(12, .bold)).foregroundStyle(.white.opacity(0.8))
             }
+        }
+    }
+
+    /// Under the honey trees: how much Honey is waiting.
+    private var groveStatus: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { tl in
+            let b = store.apiaryBonuses
+            let trees = store.state.apiary.trees
+            let waiting = trees.reduce(0) { $0 + Int(floor(ApiaryRules.honey($1, b, now: tl.date))) }
+            HStack(spacing: 8) {
+                ItemSprite(key: "honey").frame(width: 20, height: 20)
+                Text(waiting > 0 ? "\(waiting) Honey ready · tap a tree" : "The bees are busy… check back later")
+                    .font(.rounded(14, .heavy)).foregroundStyle(.white)
+                Spacer()
+                Text("\(trees.count)/\(Apiary.maxTrees) trees").font(.rounded(13, .bold)).foregroundStyle(Theme.inkSoft)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 4)
         }
     }
 
@@ -672,6 +708,7 @@ private struct PlantPicker: View {
 struct WorkerPicker: View {
     var forRanch = false
     var forDaycare = false
+    var forApiary = false
     let choose: (UUID) -> Void
     @EnvironmentObject private var store: GameStore
     @Environment(\.dismiss) private var dismiss
@@ -682,6 +719,10 @@ struct WorkerPicker: View {
     private struct WorkerGroup: Identifiable { let id: String; let name: String; let symbol: String; let colour: Color; var mons: [OwnedPokemon] }
 
     private func groupOf(_ mon: OwnedPokemon) -> (id: String, name: String, symbol: String, colour: Color) {
+        if forApiary {
+            let a = RanchAttribute.of(nature: mon.nature)
+            return (a.rawValue, a.name, a.symbol, .orange)
+        }
         if forRanch {
             let j = RanchJob.of(mon.species.types[0])
             return (j.rawValue, j.name, j.symbol, Theme.tealDark)
@@ -793,7 +834,10 @@ struct WorkerPicker: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("\(mon.name)  Lv. \(mon.level)").font(.rounded(16, .bold))
                     HStack(spacing: 6) {
-                        if forDaycare {
+                        if forApiary {
+                            Text("\(BeeAffinity.label(mon.species.types)) +\(Int(BeeAffinity.of(mon.species.types) * 100))%")
+                                .font(.rounded(12, .bold)).foregroundStyle(Color(hex: 0xE8A02A))
+                        } else if forDaycare {
                             Text(SpeciesData.eggGroups(mon.speciesID).contains(15) ? "Can't breed" : "Egg groups: " + SpeciesData.eggGroups(mon.speciesID).map(EggGroups.name).joined(separator: ", "))
                                 .font(.rounded(12, .bold)).foregroundStyle(Theme.inkSoft)
                         } else if forRanch {

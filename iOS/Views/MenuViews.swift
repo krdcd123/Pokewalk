@@ -327,7 +327,13 @@ struct BagView: View {
                     Text("A Poké Ball every \(store.state.settings.ballSteps.formatted()) steps (every 10th is a Great Ball, every 50th an Ultra Ball). Rarer balls turn up as items, or buy them at the Poké Mart.")
                 }
             } else {
-                if pocket == .berries { BaitMaker { mixing = MixRequest(lure: $0) } }
+                if pocket == .berries {
+                    Section {
+                        Label("Craft bait and lures from berries and Honey in Activities › Crafting.", systemImage: "hammer.fill")
+                            .font(.rounded(13, .bold)).foregroundStyle(Theme.inkSoft)
+                            .glassRow()
+                    }
+                }
                 if pocket == .key, (store.state.bag[Fishing.rodKey] ?? 0) > 0 {
                     Section {
                         FishingRodRow { fished = $0 }.glassRow()
@@ -1368,7 +1374,7 @@ private struct SellSheet: View {
 }
 
 /// Pick exactly which berries go into a bait or lure.
-private struct BerryMixSheet: View {
+struct BerryMixSheet: View {
     @EnvironmentObject private var store: GameStore
     @Environment(\.dismiss) private var dismiss
     let lure: Bool
@@ -1376,6 +1382,8 @@ private struct BerryMixSheet: View {
 
     private var owned: [String] { ItemCatalog.berries.filter { (store.state.bag[$0] ?? 0) > 0 } }
     private var total: Int { chosen.values.reduce(0, +) }
+    private var honey: Int { store.state.bag["honey"] ?? 0 }
+    private var honeyNeeded: Int { Fishing.honeyCost(berries: max(1, total), lure: lure) }
 
     var body: some View {
         let n = max(1, total)
@@ -1405,6 +1413,15 @@ private struct BerryMixSheet: View {
                         Text("\(total)/\(Fishing.maxBerries)").font(.rounded(15, .heavy)).monospacedDigit()
                     }
                     .glassRow()
+                    // Honey it takes (from the Beekeeper's trees in the Garden)
+                    HStack(spacing: 10) {
+                        ItemSprite(key: "honey").frame(width: 26, height: 26)
+                        Text("Needs \(honeyNeeded) Honey").font(.rounded(14, .heavy))
+                        Spacer()
+                        Text("You have \(honey)").font(.rounded(13, .bold))
+                            .foregroundStyle(honey >= honeyNeeded ? Theme.tealDark : .red)
+                    }
+                    .glassRow()
                 }
                 Section("Berries") {
                     ForEach(owned, id: \.self) { key in
@@ -1426,21 +1443,21 @@ private struct BerryMixSheet: View {
                     }
                 }
             }
-            .navigationTitle(lure ? "Make a lure" : "Make bait")
+            .navigationTitle(lure ? "Craft a lure" : "Craft bait")
             .navigationBarTitleDisplayMode(.inline)
             .glassScreen(transparent: true)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Make") {
+                    Button("Craft") {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         if store.makeBait(using: chosen.filter { $0.value > 0 }, lure: lure) {
                             SoundKit.shared.play(.useItem)
-                            store.toast = "Made a \(made)! It's in your Items pocket."
+                            store.toast = "Crafted a \(made)! It's in your Items pocket."
                             dismiss()
                         }
                     }
-                    .disabled(total == 0)
+                    .disabled(total == 0 || honey < honeyNeeded)
                 }
             }
         }
@@ -1469,7 +1486,7 @@ private struct FishingRodRow: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(Fishing.rodName).font(.rounded(16, .heavy))
                         Text(casting ? "…" : wait > 0 ? "Ready again in \(Self.mmss(wait))"
-                             : baits.isEmpty && !suction ? "No bait — make some in the Berries pocket" : "Ready to cast")
+                             : baits.isEmpty && !suction ? "No bait — craft some in Activities › Crafting" : "Ready to cast")
                             .font(.rounded(12, .heavy))
                             .foregroundStyle(wait > 0 || baits.isEmpty ? Theme.inkSoft : Theme.tealDark)
                             .monospacedDigit()
@@ -1542,14 +1559,13 @@ private struct FishingRodRow: View {
 /// Spend Pokédollars from selling valuables on balls (pricier than the games — balls also come free every 100 steps).
 struct ShopView: View {
     enum Section: String, CaseIterable, Identifiable {
-        case balls = "Balls", supplies = "Supplies", bait = "Bait & lures", key = "Key items", bp = "BP"
+        case balls = "Balls", supplies = "Supplies", key = "Key items", bp = "BP"
         var id: String { rawValue }
         var icon: String {
             switch self {
             case .bp: return "star.circle.fill"
             case .balls: return "circle.circle.fill"
             case .supplies: return "cross.case.fill"
-            case .bait: return "fish.fill"
             case .key: return "key.fill"
             }
         }
@@ -1804,37 +1820,7 @@ struct ShopView: View {
                 } header: { Text("Items") }
             }
 
-            if section == .bait {
-            SwiftUI.Section {
-                ForEach([false, true], id: \.self) { isLure in
-                    ForEach(Fishing.shopSizes, id: \.self) { n in
-                        let key = isLure ? Fishing.lureKey(berries: n) : Fishing.baitKey(berries: n)
-                        let price = Fishing.price(key) ?? 0
-                        HStack(spacing: 12) {
-                            ItemSprite(key: key).frame(width: 30, height: 30)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(Dex.itemName(key)).font(.rounded(15, .heavy))
-                                Text("You have \(store.state.bag[key] ?? 0)").font(.rounded(12)).foregroundStyle(Theme.inkSoft)
-                            }
-                            Spacer()
-                            Button {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                if store.buyBaitOrLure(key) { store.toast = "Bought a \(Dex.itemName(key))!" }
-                            } label: {
-                                Text("₽\(price.formatted())").font(.rounded(14, .heavy)).foregroundStyle(.white)
-                                    .padding(.horizontal, 14).frame(height: 36)
-                                    .background(store.state.money >= price ? Theme.teal.opacity(0.8) : .white.opacity(0.1), in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(store.state.money < price)
-                        }
-                        .glassRow()
-                    }
-                }
-            } header: { Text("Bait & lures") } footer: {
-                Text("Or make your own from berries in the Bag (Berries pocket) — it's cheaper.")
-            }
-            }
+
         }
         .scrollContentBackground(.hidden)
         .animation(.snappy, value: section)

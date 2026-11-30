@@ -14,6 +14,7 @@ final class GardenGfx: ObservableObject {
     private var fields: [Int: UIImage] = [:]
     private var tileSheet: (png: IndexedPNG, pals: [Int: [(UInt8, UInt8, UInt8)]])?
     @Published private(set) var aromaLady: UIImage?
+    @Published private(set) var beekeeper: UIImage?
     @Published private(set) var dirt: UIImage?
     @Published private(set) var sprout: [UIImage] = []
     @Published private(set) var trees: [String: [UIImage]] = [:]      // berry key → 6 frames (16×32)
@@ -55,7 +56,7 @@ final class GardenGfx: ObservableObject {
     private var loading = false
 
     func load() async {
-        guard !loading, grass == nil || trees.isEmpty || aromaLady == nil else { return }
+        guard !loading, grass == nil || trees.isEmpty || aromaLady == nil || beekeeper == nil else { return }
         loading = true
         defer { loading = false }
 
@@ -70,6 +71,10 @@ final class GardenGfx: ObservableObject {
         }
         if let d = await Self.data("graphics/trainers/front_pics/aroma_lady.png"), let png = IndexedPNG(d), let pal = png.palette {
             aromaLady = png.render(palette: pal, transparentIndex: 0).cropping(CGRect(x: 0, y: 0, width: png.w, height: png.h))
+        }
+        // The Beekeeper: Emerald's Bug Maniac
+        if beekeeper == nil, let d = await Self.data("graphics/trainers/front_pics/bug_maniac.png"), let png = IndexedPNG(d), let pal = png.palette {
+            beekeeper = png.render(palette: pal, transparentIndex: 0).cropping(CGRect(x: 0, y: 0, width: png.w, height: png.h))
         }
         let folder = "graphics/object_events/pics/berry_trees/"
         if let d = await Self.data(folder + "dirt_pile.png"), let png = IndexedPNG(d), let pal = png.palette {
@@ -130,8 +135,58 @@ final class GardenGfx: ObservableObject {
 
     private var sheets: [String: IndexedPNG.Rendered] = [:]
 
+    /// The honey grove: flowers and six little trees ("T0"…"T5", 2×2 metatiles each); trees not yet bought
+    /// are tall grass.
+    static let groveLayout: [[String]] = [
+        "c6 c6 c6 c6 c6 c6 c6 c6 c6 c6 c6 c6",
+        "16 16 16 16 16 16 16 16 16 16 16 16",
+        "01 04 01 01 04 01 01 04 01 01 04 01",
+        "01 T0 T0 01 01 T1 T1 01 01 T2 T2 01",
+        "04 T0 T0 04 01 T1 T1 04 01 T2 T2 04",
+        "01 01 04 01 01 01 01 01 04 01 01 01",
+        "01 T3 T3 01 01 T4 T4 01 01 T5 T5 01",
+        "04 T3 T3 04 01 T4 T4 01 04 T5 T5 04",
+        "01 04 01 01 04 01 01 04 01 01 04 01",
+    ].map { $0.split(separator: " ").map(String.init) }
+    /// Top-left metatile of honey tree `j`.
+    static func groveTree(_ j: Int) -> (x: Int, y: Int) { (1 + 4 * (j % 3), 3 + 3 * (j / 3)) }
+    private var groves: [Int: UIImage] = [:]
+
+    func grove(openTrees: Int) -> UIImage? {
+        if let g = groves[openTrees] { return g }
+        var seen: [Character: Int] = [:]
+        let layout = Self.groveLayout.map { row in
+            row.map { cell -> String in
+                guard cell.hasPrefix("T"), let j = cell.last, let n = Int(String(j)) else { return cell }
+                let part = seen[j, default: 0]
+                seen[j] = part + 1
+                guard n < openTrees else { return "0d" }
+                return part < 2 ? "c6" : "16"          // canopy on top, trunks below
+            }
+        }
+        guard let img = render(layout) else { return nil }
+        groves[openTrees] = img
+        return img
+    }
+
     func field(openPlots: Int) -> UIImage? {
         if let f = fields[openPlots] { return f }
+        var seen: [Character: Int] = [:]
+        let layout = Self.layout.map { row in
+            row.map { cell -> String in
+                guard cell.hasPrefix("P"), let j = cell.last, let n = Int(String(j)) else { return cell }
+                let part = seen[j, default: 0]
+                seen[j] = part + 1
+                return n < openPlots ? ["273", "275", "27b", "27d"][part % 4] : "0d"
+            }
+        }
+        guard let img = render(layout) else { return nil }
+        fields[openPlots] = img
+        return img
+    }
+
+    /// Draws a 12×9 grid of metatile keys.
+    private func render(_ layout: [[String]]) -> UIImage? {
         guard let (png, pals) = tileSheet else { return nil }
         func sheet(_ pal: Int, top: Bool) -> IndexedPNG.Rendered? {
             let key = "\(pal)-\(top)"
@@ -147,16 +202,8 @@ final class GardenGfx: ObservableObject {
         let size = CGSize(width: Self.fieldWidth * 16, height: Self.fieldHeight * 16)
         let img = UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
             ctx.cgContext.interpolationQuality = .none
-            // which part of each oval a "P" cell is: count P cells seen per oval
-            var seen: [Character: Int] = [:]
-            for (y, row) in Self.layout.enumerated() {
-                for (x, cell) in row.enumerated() {
-                    var key = cell
-                    if cell.hasPrefix("P"), let j = cell.last, let n = Int(String(j)) {
-                        let part = seen[j, default: 0]
-                        seen[j] = part + 1
-                        key = n < openPlots ? ["273", "275", "27b", "27d"][part % 4] : "0d"
-                    }
+            for (y, row) in layout.enumerated() {
+                for (x, key) in row.enumerated() {
                     guard let entries = Self.metatiles[key] else { continue }
                     for (k, e) in entries.enumerated() {
                         let idx = Int(e & 0x3FF)
@@ -171,7 +218,6 @@ final class GardenGfx: ObservableObject {
                 }
             }
         }
-        fields[openPlots] = img
         return img
     }
 

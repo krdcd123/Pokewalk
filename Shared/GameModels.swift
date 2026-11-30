@@ -323,6 +323,7 @@ struct GameState: Codable, Equatable {
     var unseenWorkouts: [String] = []         // workout ids whose "Workout complete!" popup hasn't shown yet
     var garden = Garden()                     // the berry garden (Menu › Garden)
     var ranch = Ranch()                       // the ranch (Menu › Ranch)
+    var apiary = Apiary()                     // the Beekeeper's honey trees (next to the Garden)
     var effects: [ActiveEffect] = []          // items in effect (Repel, Energy Root, Lucky Egg…)
     var daycare = Daycare()
     var frontier = Frontier()
@@ -355,6 +356,7 @@ struct GameState: Codable, Equatable {
         case .box(let b, let s): return "\(boxes[b].name) · slot \(s + 1)"
         case nil:
             if garden.workers.contains(id) { return "Working in the Garden" }
+            if apiary.workers.contains(id) { return "Keeping bees" }
             if daycare.parents.contains(id) { return "Staying at the Daycare" }
             if ranch.ranchers.contains(id) { return "Working at the Ranch" }
             return "—"
@@ -472,6 +474,7 @@ extension GameState {
         unseenWorkouts = c.value(.unseenWorkouts, [])
         garden = c.value(.garden, Garden())
         ranch = c.value(.ranch, Ranch())
+        apiary = c.value(.apiary, Apiary())
         effects = c.value(.effects, [])
         daycare = c.value(.daycare, Daycare())
         frontier = c.value(.frontier, Frontier())

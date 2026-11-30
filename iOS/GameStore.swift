@@ -238,7 +238,7 @@ final class GameStore: ObservableObject {
         }
         migrateGardenToOnePerPatch()
         // Pokémon working in the Garden / Ranch don't sit in a PC box
-        mutate { s in for id in s.garden.workers + s.ranch.ranchers + s.daycare.parents { GameRules.takeOutOfBox(id, in: &s) } }
+        mutate { s in for id in s.garden.workers + s.ranch.ranchers + s.daycare.parents + s.apiary.workers { GameRules.takeOutOfBox(id, in: &s) } }
         finishRanchProjectIfDone()
         tracker.onMovement = { [weak self] _ in self?.requestTick(minInterval: 20) }
         tracker.apply(mode: state.settings.trackingMode)
@@ -1578,6 +1578,54 @@ final class GameStore: ObservableObject {
         SharedStore.saveSnapshot(snap)
         PhoneConnectivity.shared.send(snap)
         LiveActivityManager.shared.update(with: self)
+    }
+}
+
+// MARK: - Beekeeper (honey trees)
+
+extension GameStore {
+    /// Box Pokémon keeping bees (anyone moved into your party stops).
+    var apiaryWorkers: [OwnedPokemon] {
+        state.apiary.workers.compactMap { state.mon($0) }.filter { !state.partyIDs.contains($0.id) }
+    }
+    var apiaryBonuses: ApiaryBonuses {
+        ApiaryRules.bonuses(workers: apiaryWorkers.map { ($0.species.types, $0.nature) })
+    }
+
+    func addApiaryWorker(_ id: UUID) {
+        guard state.boxedIDs.contains(id), apiaryWorkers.count < Apiary.maxWorkers,
+              !state.apiary.workers.contains(id) else { return }
+        let b = apiaryBonuses
+        mutate { s in
+            ApiaryRules.settle(&s.apiary, b)
+            s.apiary.workers = s.apiary.workers.filter { w in !s.partyIDs.contains(w) && s.index(of: w) != nil }
+            s.apiary.workers.append(id)
+            GameRules.takeOutOfBox(id, in: &s)
+        }
+    }
+
+    func removeApiaryWorker(_ id: UUID) {
+        let b = apiaryBonuses
+        mutate { s in
+            ApiaryRules.settle(&s.apiary, b)
+            s.apiary.workers.removeAll { $0 == id }
+            GameRules.returnToBox(id, in: &s)
+        }
+    }
+
+    func collectHoney(tree id: Int) -> ApiaryRules.Collected? {
+        let workers = apiaryWorkers
+        let sturdy = Set(workers.filter { RanchAttribute.of(nature: $0.nature) == .sturdy }.map(\.id))
+        let b = apiaryBonuses
+        var r: ApiaryRules.Collected?
+        mutate { s in r = ApiaryRules.collect(tree: id, workers: workers.map(\.id), bonuses: b, sturdy: sturdy, in: &s) }
+        return r
+    }
+
+    func buyHoneyTree() -> Bool {
+        var ok = false
+        mutate { ok = ApiaryRules.buyTree(in: &$0) }
+        return ok
     }
 }
 

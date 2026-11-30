@@ -155,13 +155,19 @@ enum Fishing {
         return max(0, cooldown - now.timeIntervalSince(last))
     }
 
-    /// Mixes the berries you picked into one bait — or a lure.
+    /// Honey needed to craft a bait (1, more for big ones) or a lure (2, more for big ones) from `n` berries.
+    static func honeyCost(berries n: Int, lure: Bool) -> Int { lure ? 2 + n / 3 : 1 + n / 4 }
+
+    /// Crafts the berries you picked (plus Honey) into one bait — or a lure.
     @discardableResult
     static func makeBait(using picks: [String: Int], lure: Bool, in s: inout GameState) -> Bool {
         let n = picks.values.reduce(0, +)
-        guard n >= 1, n <= maxBerries,
+        let honey = honeyCost(berries: n, lure: lure)
+        guard n >= 1, n <= maxBerries, (s.bag["honey"] ?? 0) >= honey,
               picks.allSatisfy({ ItemCatalog.isBerry($0.key) && $0.value >= 0 && (s.bag[$0.key] ?? 0) >= $0.value })
         else { return false }
+        s.bag["honey", default: 0] -= honey
+        if s.bag["honey"] == 0 { s.bag["honey"] = nil }
         for (k, c) in picks where c > 0 {
             s.bag[k, default: 0] -= c
             if s.bag[k] == 0 { s.bag[k] = nil }
@@ -175,7 +181,10 @@ enum Fishing {
     @discardableResult
     static func makeBait(berries n: Int, lure: Bool = false, in s: inout GameState) -> Bool {
         let have = ItemCatalog.berries.reduce(0) { $0 + (s.bag[$1] ?? 0) }
-        guard n >= 1, n <= maxBerries, have >= n else { return false }
+        let honey = honeyCost(berries: n, lure: lure)
+        guard n >= 1, n <= maxBerries, have >= n, (s.bag["honey"] ?? 0) >= honey else { return false }
+        s.bag["honey", default: 0] -= honey
+        if s.bag["honey"] == 0 { s.bag["honey"] = nil }
         var left = n
         var used: [String: Int] = [:]
         while left > 0 {
