@@ -190,9 +190,13 @@ enum GameRules {
         s.money += s.counters.moneyProgress / 100
         s.counters.moneyProgress %= 100
 
-        // Friendship: walking together makes the rest of the party like you more too (half the buddy's rate).
+        // The whole party walks with you: everyone in it counts these steps and this distance as walked
+        // together (kept for good, wherever they go — box, Ranch, Daycare). Friendship rises at half the
+        // buddy's rate.
         for pid in s.partyIDs where pid != s.buddyID {
             guard let i = s.index(of: pid) else { continue }
+            s.pokemon[i].stepsWalked += steps
+            s.pokemon[i].metersWalked += max(0, meters)
             let f = s.pokemon[i].friendshipStepRemainder + steps * (s.pokemon[i].ball == .luxury ? 2 : 1)
             s.pokemon[i].friendship = min(255, s.pokemon[i].friendship + f / 200)
             s.pokemon[i].friendshipStepRemainder = f % 200

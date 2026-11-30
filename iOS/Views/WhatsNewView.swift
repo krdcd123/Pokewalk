@@ -6,6 +6,9 @@ enum WhatsNew {
     struct Note { let build: Int; let items: [String] }
 
     static let notes: [Note] = [
+        Note(build: 237, items: [
+            "Steps and distance walked together now count for your whole party, not just your buddy, and stay with each Pokémon when it goes into a box.",
+        ]),
         Note(build: 236, items: [
             "Choosing a worker for the Garden, Ranch or Daycare is easier with lots of Pokémon: search, chips to show one job or trait at a time (with counts), sections, and sorting by level, Dex No. or name.",
             "The screen behind the worker list is now blurred at any height.",
