@@ -16,24 +16,33 @@ final class Gen4HoneyTree: ObservableObject {
         defer { loading = false }
         guard let d = await PretFiles.data("platinum/res/field/props/models/honey_tree.nsbmd"),
               let tex = Self.texture(d) else { return }
-        plain = Self.compose(tex, top: CGRect(x: 1, y: 1, width: 31, height: 25))
-        honey = Self.compose(tex, top: CGRect(x: 1, y: 37, width: 31, height: 25))
+        let tree = Self.compose(tex)
+        plain = tree
+        honey = tree
     }
 
     func image(honey h: Bool) -> UIImage { (h ? honey : plain) ?? HoneyTreeSprite.image(honey: h) }
 
-    /// Stump at the bottom, the brown canopy over it, the golden (or honey-bright) dome on top.
-    private static func compose(_ tex: CGImage, top: CGRect) -> UIImage? {
-        guard let stump = tex.cropping(to: CGRect(x: 32, y: 4, width: 31, height: 23)),
-              let lower = tex.cropping(to: CGRect(x: 32, y: 32, width: 31, height: 31)),
-              let dome = tex.cropping(to: top) else { return nil }
+    /// The honey tree model is four textured quads: the stump on the ground, then three tilted layers of
+    /// foliage stacked up the tree, all facing the camera. Seen from Sinnoh's overhead camera (55° up) each
+    /// becomes a rectangle — these are those rectangles (texture rect → where it lands in a 36×49 sprite),
+    /// worked out from the model's vertices.
+    private static let layers: [(src: CGRect, dst: CGRect)] = [
+        (CGRect(x: 34, y: 0, width: 30, height: 28), CGRect(x: 2, y: 24, width: 32, height: 25)),   // stump
+        (CGRect(x: 26, y: 28, width: 38, height: 36), CGRect(x: 0, y: 7, width: 36, height: 34)),   // lower canopy
+        (CGRect(x: 0, y: 0, width: 34, height: 30), CGRect(x: 2, y: 5, width: 32, height: 30)),     // middle
+        (CGRect(x: 0, y: 40, width: 26, height: 24), CGRect(x: 5, y: 0, width: 26, height: 24)),    // golden top
+    ]
+
+    private static func compose(_ tex: CGImage) -> UIImage? {
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1
-        return UIGraphicsImageRenderer(size: CGSize(width: 33, height: 52), format: fmt).image { ctx in
+        return UIGraphicsImageRenderer(size: CGSize(width: 36, height: 49), format: fmt).image { ctx in
             ctx.cgContext.interpolationQuality = .none
-            UIImage(cgImage: stump).draw(in: CGRect(x: 1, y: 29, width: 31, height: 23))
-            UIImage(cgImage: lower).draw(in: CGRect(x: 1, y: 12, width: 31, height: 31))
-            UIImage(cgImage: dome).draw(in: CGRect(x: 1, y: 2, width: 31, height: 25))
+            for l in layers {
+                guard let piece = tex.cropping(to: l.src) else { continue }
+                UIImage(cgImage: piece).draw(in: l.dst)
+            }
         }
     }
 

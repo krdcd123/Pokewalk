@@ -6,6 +6,9 @@ enum WhatsNew {
     struct Note { let build: Int; let items: [String] }
 
     static let notes: [Note] = [
+        Note(build: 242, items: [
+            "The honey trees now look like Sinnoh's golden honey trees, built from the Diamond/Pearl/Platinum model's own pieces and seen from the game's overhead angle.",
+        ]),
         Note(build: 241, items: [
             "The honey trees are now Gen 4's own honey tree (Diamond, Pearl and Platinum). Its golden top glows bright when there's Honey to collect.",
             "Your beekeepers now hop around the trees like the Garden workers, instead of bees.",
