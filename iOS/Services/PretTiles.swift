@@ -17,7 +17,9 @@ enum PretFiles {
         if let d = try? Data(contentsOf: file) { return d }
         // "firered/…" paths come from pret/pokefirered
         // "ruby/…" paths come from pret/pokeruby (e.g. the Machoke movers)
-        let full = path.hasPrefix("firered/") ? "https://raw.githubusercontent.com/pret/pokefirered/master/" + path.dropFirst(8)
+        // "platinum/…" paths come from pret/pokeplatinum (Gen 4: the honey tree)
+        let full = path.hasPrefix("platinum/") ? "https://raw.githubusercontent.com/pret/pokeplatinum/main/" + path.dropFirst(9)
+            : path.hasPrefix("firered/") ? "https://raw.githubusercontent.com/pret/pokefirered/master/" + path.dropFirst(8)
             : path.hasPrefix("ruby/") ? "https://raw.githubusercontent.com/pret/pokeruby/master/" + path.dropFirst(5)
             : base + path
         guard let url = URL(string: full),

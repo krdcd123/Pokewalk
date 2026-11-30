@@ -1,7 +1,78 @@
 import UIKit
 
-/// A honey tree in the Gen 3/4 pixel style (drawn here, not downloaded): a big round tree with Honey slathered
-/// on its trunk — like the Sinnoh honey trees, in Emerald's colours.
+/// The Gen 4 honey tree (Diamond / Pearl / Platinum): built from the honey tree model's own texture in the
+/// pret/pokeplatinum decompilation (downloaded the first time, like the Emerald graphics) — the stump, the
+/// brown lower canopy and the golden dome on top, which glows bright gold when there's Honey to collect.
+@MainActor
+final class Gen4HoneyTree: ObservableObject {
+    static let shared = Gen4HoneyTree()
+    @Published private(set) var plain: UIImage?
+    @Published private(set) var honey: UIImage?
+    private var loading = false
+
+    func load() async {
+        guard plain == nil, !loading else { return }
+        loading = true
+        defer { loading = false }
+        guard let d = await PretFiles.data("platinum/res/field/props/models/honey_tree.nsbmd"),
+              let tex = Self.texture(d) else { return }
+        plain = Self.compose(tex, top: CGRect(x: 1, y: 1, width: 31, height: 25))
+        honey = Self.compose(tex, top: CGRect(x: 1, y: 37, width: 31, height: 25))
+    }
+
+    func image(honey h: Bool) -> UIImage { (h ? honey : plain) ?? HoneyTreeSprite.image(honey: h) }
+
+    /// Stump at the bottom, the brown canopy over it, the golden (or honey-bright) dome on top.
+    private static func compose(_ tex: CGImage, top: CGRect) -> UIImage? {
+        guard let stump = tex.cropping(to: CGRect(x: 32, y: 4, width: 31, height: 23)),
+              let lower = tex.cropping(to: CGRect(x: 32, y: 32, width: 31, height: 31)),
+              let dome = tex.cropping(to: top) else { return nil }
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: 33, height: 52), format: fmt).image { ctx in
+            ctx.cgContext.interpolationQuality = .none
+            UIImage(cgImage: stump).draw(in: CGRect(x: 1, y: 29, width: 31, height: 23))
+            UIImage(cgImage: lower).draw(in: CGRect(x: 1, y: 12, width: 31, height: 31))
+            UIImage(cgImage: dome).draw(in: CGRect(x: 1, y: 2, width: 31, height: 25))
+        }
+    }
+
+    /// The model's first texture (NSBMD TEX0 block, 4bpp with a BGR555 palette, colour 0 see-through).
+    private static func texture(_ d: Data) -> CGImage? {
+        let b = [UInt8](d)
+        func u16(_ o: Int) -> Int { o + 1 < b.count ? Int(b[o]) | Int(b[o + 1]) << 8 : 0 }
+        func u32(_ o: Int) -> Int { u16(o) | u16(o + 2) << 16 }
+        guard b.count > 32, b[0] == 0x42, b[1] == 0x4D, b[2] == 0x44, b[3] == 0x30 else { return nil }   // "BMD0"
+        let blocks = u16(14)
+        guard let t = (0..<blocks).map({ u32(16 + 4 * $0) }).first(where: { $0 + 4 <= b.count && b[$0] == 0x54 && b[$0 + 1] == 0x45 && b[$0 + 2] == 0x58 })
+        else { return nil }
+        let texInfo = t + u16(t + 0x0E), texData = t + u32(t + 0x14)
+        let palInfo = t + u32(t + 0x34), palData = t + u32(t + 0x38)
+        // dictionaries: [u8 dummy, u8 count, u16 size] [u16 8, u16 size, u32, 4×count] [u16 unit, u16 size, entries…]
+        func firstEntry(_ dict: Int) -> Int { let count = Int(b[dict + 1]); return dict + 4 + 8 + 4 * count + 4 }
+        let param = u32(firstEntry(texInfo))
+        let palOff = u16(firstEntry(palInfo)) << 3
+        let w = 8 << ((param >> 20) & 7), h = 8 << ((param >> 23) & 7), fmt = (param >> 26) & 7
+        guard fmt == 3 else { return nil }
+        let base = texData + ((param & 0xFFFF) << 3)
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        for i in 0..<(w * h) {
+            let byte = base + i / 2
+            guard byte < b.count else { break }
+            let v = (Int(b[byte]) >> (4 * (i & 1))) & 15
+            guard v != 0 else { continue }
+            let c = u16(palData + palOff + 2 * v)
+            func ch(_ x: Int) -> UInt8 { let q = x & 31; return UInt8(q << 3 | q >> 2) }
+            px[i * 4] = ch(c); px[i * 4 + 1] = ch(c >> 5); px[i * 4 + 2] = ch(c >> 10); px[i * 4 + 3] = 255
+        }
+        guard let provider = CGDataProvider(data: Data(px) as CFData) else { return nil }
+        return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,
+                       space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    }
+}
+
+/// Fallback honey tree (drawn here) while the Gen 4 one downloads, or if it can't.
 @MainActor
 enum HoneyTreeSprite {
     private static let rows: [String] = [

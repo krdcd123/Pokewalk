@@ -593,7 +593,7 @@ private struct PlantSprite: View {
 
 // MARK: - Working Pokémon hopping about
 
-private struct WorkersLayer: View {
+struct WorkersLayer: View {
     let workers: [OwnedPokemon]
     var iconSize: CGFloat = 40
     var cheers: [UUID: Date] = [:]

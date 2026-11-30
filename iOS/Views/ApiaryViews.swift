@@ -7,6 +7,7 @@ import SwiftUI
 struct HoneyGrovePage: View {
     @EnvironmentObject private var store: GameStore
     @ObservedObject private var gfx = GardenGfx.shared
+    @ObservedObject private var art = Gen4HoneyTree.shared
     let says: (String) -> Void
 
     var body: some View {
@@ -28,18 +29,14 @@ struct HoneyGrovePage: View {
                         ForEach(0..<Apiary.maxTrees, id: \.self) { j in
                             let o = GardenGfx.groveTree(j)
                             let base = CGPoint(x: CGFloat(o.x) * tile, y: CGFloat(o.y) * tile)
-                            let w = CGFloat(HoneyTreeSprite.width) * k, h = CGFloat(HoneyTreeSprite.height) * k
+                            let sample = art.image(honey: false)
+                            let w = sample.size.width * k, h = sample.size.height * k
                             if j < open, let tree = store.state.apiary.trees.first(where: { $0.id == j }) {
                                 let honey = ApiaryRules.honey(tree, b, now: tl.date)
-                                PixelImageView(image: HoneyTreeSprite.image(honey: honey >= 1))
+                                PixelImageView(image: art.image(honey: honey >= 1))
                                     .frame(width: w, height: h)
                                     .position(x: base.x, y: base.y - h / 2)
                                     .allowsHitTesting(false)
-                                if !store.apiaryWorkers.isEmpty {
-                                    Bees(seed: j, area: w * 1.3, date: tl.date)
-                                        .position(x: base.x, y: base.y - h * 0.68)
-                                        .allowsHitTesting(false)
-                                }
                                 HoneyJar(honey: honey, capacity: b.capacity, size: tile * 0.85)
                                     .position(x: base.x + w * 0.42, y: base.y - tile * 0.2)
                                     .allowsHitTesting(false)
@@ -51,7 +48,7 @@ struct HoneyGrovePage: View {
                                     .accessibilityLabel("Honey tree \(j + 1): \(Int(honey)) Honey")
                             } else {
                                 // not yet yours: faded, with its price (bought in order)
-                                PixelImageView(image: HoneyTreeSprite.image(honey: false))
+                                PixelImageView(image: art.image(honey: false))
                                     .frame(width: w, height: h)
                                     .saturation(0)
                                     .opacity(0.4)
@@ -63,8 +60,12 @@ struct HoneyGrovePage: View {
                         }
                     }
                 }
+                WorkersLayer(workers: store.apiaryWorkers, iconSize: tile * 1.2)
+                    .frame(width: tile * 10.5, height: tile * 2.4)
+                    .offset(x: tile * 0.75, y: tile * 6.3)
             }
         }
+        .task { await art.load() }
     }
 
     private func lockedSign(_ j: Int, open: Int) -> some View {
@@ -142,25 +143,6 @@ private struct HoneyJar: View {
             }
         }
         .shadow(color: whole >= capacity ? Color(hex: 0xFFD45A).opacity(0.9) : .clear, radius: 6)
-    }
-}
-
-/// A few bees looping around a tree.
-private struct Bees: View {
-    let seed: Int
-    let area: CGFloat
-    let date: Date
-
-    var body: some View {
-        let t = date.timeIntervalSinceReferenceDate
-        ZStack {
-            ForEach(0..<3, id: \.self) { i in
-                let a = t * (0.9 + Double(i) * 0.3) + Double(seed * 3 + i) * 2.1
-                Text("🐝").font(.system(size: area * 0.16))
-                    .offset(x: CGFloat(cos(a)) * area * 0.45, y: CGFloat(sin(a * 1.3)) * area * 0.3)
-                    .animation(.linear(duration: 1), value: date)
-            }
-        }
     }
 }
 

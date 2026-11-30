@@ -6,6 +6,10 @@ enum WhatsNew {
     struct Note { let build: Int; let items: [String] }
 
     static let notes: [Note] = [
+        Note(build: 241, items: [
+            "The honey trees are now Gen 4's own honey tree (Diamond, Pearl and Platinum). Its golden top glows bright when there's Honey to collect.",
+            "Your beekeepers now hop around the trees like the Garden workers, instead of bees.",
+        ]),
         Note(build: 240, items: [
             "New honey tree art: big round trees with golden Honey on the trunk when there's some to collect.",
             "The honey grove now has 3 trees. You start with 1. Trees 2 (₽6,000) and 3 (₽15,000) show their price right in the grove, and the Hive panel has a button to buy the next one. Honey waiting in removed trees went to your Bag, and any extra trees you'd bought were refunded.",
