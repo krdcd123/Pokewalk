@@ -1,5 +1,6 @@
 import Foundation
 import ActivityKit
+import UIKit
 
 /// Keeps one Lock Screen Live Activity running. iOS ends any Live Activity after 8 hours,
 /// so PokéWalk starts a fresh one whenever you open the app and the current one is over 4 hours old.
@@ -74,8 +75,11 @@ final class LiveActivityManager {
     /// Called on each step while you're walking: bobs the buddy's icon (at most every 1.5 s).
     func hop() {
         if activity == nil { activity = Activity<WalkActivityAttributes>.activities.first { $0.activityState == .active } }
+        // The hop is only for looking at: skip it while the phone's locked and slow it down in the background
+        // (each Live Activity update wakes the system to redraw it).
+        if PowerMode.background && !UIApplication.shared.isProtectedDataAvailable { return }
         guard let activity, activity.activityState == .active, var state = lastState,
-              Date().timeIntervalSince(lastHop) >= 1.5 else { return }
+              Date().timeIntervalSince(lastHop) >= (PowerMode.background ? 6 : 1.5) else { return }
         lastHop = .now
         state.hop.toggle()
         lastState = state

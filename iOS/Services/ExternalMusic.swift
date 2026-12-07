@@ -59,6 +59,8 @@ final class ExternalMusic: NSObject, ObservableObject, ASWebAuthenticationPresen
         timer?.invalidate(); timer = nil
     }
 
+    var isRunning: Bool { timer != nil }
+
     func refresh() async {
         // Nothing else playing → nothing to show (and no need to ask Spotify)
         guard AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint else {

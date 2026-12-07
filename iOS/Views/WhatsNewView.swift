@@ -6,6 +6,10 @@ enum WhatsNew {
     struct Note { let build: Int; let items: [String] }
 
     static let notes: [Note] = [
+        Note(build: 244, items: [
+            "Better battery life in the background, with nothing removed: fewer step checks while the app isn't open, slower timers, no Spotify checks and no Dynamic Island hops while your phone's locked, and watch complications refresh less often in the background.",
+            "Evolution alerts come once (on your watch too). If you dismiss one, you won't get it again for that evolution.",
+        ]),
         Note(build: 243, items: [
             "Honey trees: only Bug-type Pokémon can keep bees now, up to 3 on each tree. Each tree has its own workers. Their nature gives them an attribute, as at the Ranch, and they bounce on the tree they work on.",
             "Any non-Bug beekeepers went back to your PC, and your Bug types were moved onto Tree 1.",

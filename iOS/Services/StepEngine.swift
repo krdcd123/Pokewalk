@@ -141,6 +141,14 @@ final class WalkingDetector: ObservableObject {
                 }
             }
         }
+        resumeTimer()
+    }
+
+    /// The 1.5 s re-check only matters for what's on screen (the trainer walking / standing on the map). In the
+    /// background the pedometer and motion updates above still drive it, so the timer stops.
+    func pauseTimer() { timer?.invalidate(); timer = nil }
+    func resumeTimer() {
+        guard timer == nil else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }

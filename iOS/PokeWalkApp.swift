@@ -52,6 +52,7 @@ struct PokeWalkApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .active:
+                        PowerMode.set(background: false)
                         SoundKit.shared.installTapSound()
                         SoundKit.shared.appBecameActive()
                         store.pruneExpiredEncounters()
@@ -65,6 +66,7 @@ struct PokeWalkApp: App {
                             LiveActivityManager.shared.startIfNeeded(with: store)
                         }
                     case .background:
+                        PowerMode.set(background: true)
                         store.stopPopupChecks()
                         SoundKit.shared.appWentToBackground()
                         TrackStore.shared.flush()
@@ -134,5 +136,30 @@ struct CrashReportView: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("Done", action: done) }
             }
         }
+    }
+}
+
+/// On screen or in the background. In the background PokéWalk keeps everything working (steps, encounters,
+/// notifications, the watch) but stops the things only there for the screen and slows its timers down, so it
+/// uses far less battery while it stays awake.
+@MainActor
+enum PowerMode {
+    private(set) static var background = false
+    private static var musicWasOn = false
+
+    static func set(background bg: Bool) {
+        guard bg != background else { return }
+        background = bg
+        if bg {
+            WalkingDetector.shared.pauseTimer()
+            // the map's "now playing" card checks Spotify every 10 s: no one's looking, so stop
+            musicWasOn = ExternalMusic.shared.isRunning
+            ExternalMusic.shared.stop()
+        } else {
+            WalkingDetector.shared.resumeTimer()
+            if musicWasOn { ExternalMusic.shared.start() }
+        }
+        LocationTracker.shared.powerModeChanged()
+        GameStore.shared.startHeartbeat()
     }
 }

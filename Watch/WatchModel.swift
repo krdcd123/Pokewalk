@@ -169,7 +169,10 @@ final class WatchModel: NSObject, ObservableObject {
         }
         await sendSleepToPhone()
         // watchOS limits complication reloads, so don't spend them more than once a minute
-        if reloadComplications, Date().timeIntervalSince(lastComplicationReload) > 60 {
+        // (every minute while the app is open; at most every 10 minutes from background step deliveries —
+        // watchOS only allows so many a day, and each one costs battery)
+        let gap: TimeInterval = WKApplication.shared().applicationState == .active ? 60 : 600
+        if reloadComplications, Date().timeIntervalSince(lastComplicationReload) > gap {
             lastComplicationReload = .now
             WidgetCenter.shared.reloadAllTimelines()
         }

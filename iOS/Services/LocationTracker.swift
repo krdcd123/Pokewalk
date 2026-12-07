@@ -85,10 +85,20 @@ final class TrackStore: ObservableObject {
     init() {
         today = load(todayKey)
         rebuildLines()
-        // Midnight: start a fresh trail even if you haven't moved (the app may stay open overnight)
-        dayTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refreshDay() }
+        scheduleDayTimer()
+    }
+
+    /// Midnight: start a fresh trail even if you haven't moved (the app may stay open overnight). One timer
+    /// for just after midnight, instead of checking every 30 seconds.
+    func scheduleDayTimer() {
+        dayTimer?.invalidate()
+        let midnight = Calendar.current.startOfDay(for: .now).addingTimeInterval(86_400 + 2)
+        let t = Timer(fire: midnight, interval: 0, repeats: false) { [weak self] _ in
+            Task { @MainActor in self?.refreshDay(); self?.scheduleDayTimer() }
         }
+        t.tolerance = 60
+        RunLoop.main.add(t, forMode: .common)
+        dayTimer = t
     }
 
     /// Switches to a new day's (empty) trail once the date changes.
@@ -390,9 +400,20 @@ final class LocationTracker: NSObject, ObservableObject, CLLocationManagerDelega
 
     private func startVehicleWatch() {
         guard vehicleTimer == nil else { return }
-        vehicleTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+        // every 10 s on screen; every minute in the background (journeys are also spotted from fixes as
+        // they arrive, so nothing is missed — it just stops waking the phone every few seconds)
+        let every: TimeInterval = PowerMode.background ? 60 : 10
+        vehicleTimer = Timer.scheduledTimer(withTimeInterval: every, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.checkVehicle() }
         }
+        vehicleTimer?.tolerance = every / 4
+    }
+
+    /// Foreground ↔ background: re-pace the vehicle check.
+    func powerModeChanged() {
+        guard vehicleTimer != nil else { return }
+        vehicleTimer?.invalidate(); vehicleTimer = nil
+        startVehicleWatch()
     }
 
     // A smooth train often looks "stationary" to the motion chip, so a journey is also spotted from where you

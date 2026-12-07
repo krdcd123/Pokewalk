@@ -253,10 +253,7 @@ final class GameStore: ObservableObject {
         requestTick(minInterval: 0)
         // Heartbeat: while PokéWalk is running (it now stays awake in the background), check for new
         // steps every minute — encounters, items and level-ups notify on time instead of when you open it.
-        heartbeat?.invalidate()
-        heartbeat = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
-            Task { @MainActor in GameStore.shared.requestTick(minInterval: 45) }
-        }
+        startHeartbeat()
         LiveActivityManager.shared.startIfNeeded(with: self)
     }
 
@@ -347,7 +344,10 @@ final class GameStore: ObservableObject {
     // MARK: Step processing
 
     func requestTick(minInterval: TimeInterval) {
-        guard Date().timeIntervalSince(lastTick) >= minInterval else { return }
+        // In the background a step check a minute is plenty (each one reads Health, saves and updates the
+        // watch, widgets and Live Activity); on screen they stay quick.
+        let gap = PowerMode.background && minInterval > 0 ? max(minInterval, 60) : minInterval
+        guard Date().timeIntervalSince(lastTick) >= gap else { return }
         Task { await tick() }
     }
 
@@ -514,8 +514,14 @@ final class GameStore: ObservableObject {
         if !o.hatched.isEmpty && !background { showHatchIfNeeded() }
         if let evo = o.evolutionReady, let mon = state.mon(evo.id) {
             if background {
-                notify(title: "What? \(mon.name) is evolving!", body: "Open PokéWalk to watch.", id: "evo",
-                       icon: (mon.speciesID, mon.isShiny))
+                // Only once per evolution: the step check runs again and again while it's waiting, and each
+                // time used to send the notification again (to the watch too). Dismissed means dismissed.
+                let key = "\(evo.id.uuidString)-\(evo.into)"
+                if UserDefaults.standard.string(forKey: "evolutionNotified") != key {
+                    UserDefaults.standard.set(key, forKey: "evolutionNotified")
+                    notify(title: "What? \(mon.name) is evolving!", body: "Open PokéWalk to watch.", id: "evo",
+                           icon: (mon.speciesID, mon.isShiny))
+                }
             } else {
                 evolutionCandidate = EvolutionCandidate(pokemonID: evo.id, into: evo.into)
             }
@@ -1056,6 +1062,19 @@ final class GameStore: ObservableObject {
     // MARK: Popups (also while the app just stays open)
 
     private var popupTimer: Timer?
+
+    /// Heartbeat: while PokéWalk is running (it stays awake in the background), check for new steps — every
+    /// minute on screen, every 5 minutes in the background (walking / pedometer updates still trigger checks
+    /// sooner while you're moving, so encounters and level-ups still notify on time).
+    func startHeartbeat() {
+        heartbeat?.invalidate()
+        let every: TimeInterval = PowerMode.background ? 300 : 60
+        let t = Timer.scheduledTimer(withTimeInterval: every, repeats: true) { _ in
+            Task { @MainActor in GameStore.shared.requestTick(minInterval: every * 0.75) }
+        }
+        t.tolerance = every / 5
+        heartbeat = t
+    }
     private var heartbeat: Timer?
 
     /// Everything that can pop up: today's stamp (from 7am), evolutions, workouts, the morning sleep card,
